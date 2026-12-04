@@ -580,6 +580,17 @@ object AppSettings {
      */
     val replayGenres = MutableStateFlow(true)
 
+    // ── Deja Echoes 2026 ────────────────────────────────────────────────────
+
+    /** Whether the user has opened their 2026 Deja Echoes story at least once. */
+    val recap2026Seen = MutableStateFlow(false)
+
+    /** Whether the user explicitly dismissed the 2026 Deja Echoes hero banner on Home. */
+    val recap2026BannerDismissed = MutableStateFlow(false)
+
+    /** Whether the one-time celebratory 2026 Deja Echoes notification was already delivered. */
+    val recap2026Notified = MutableStateFlow(false)
+
     // ── Library ─────────────────────────────────────────────────────────────
 
     /** Hides short clips, recorder output and non-music formats from Local Music. */
@@ -917,6 +928,9 @@ object AppSettings {
         listenBrainzPrimaryArtistOnly.value = prefs.getBoolean(KEY_LISTENBRAINZ_PRIMARY_ARTIST_ONLY, false)
         spotifySpdcToken.value = prefs.getString(KEY_SPOTIFY_SPDC_TOKEN, "").orEmpty()
         replayGenres.value = prefs.getBoolean(KEY_REPLAY_GENRES, true)
+        recap2026Seen.value = prefs.getBoolean(KEY_RECAP_2026_SEEN, false)
+        recap2026BannerDismissed.value = prefs.getBoolean(KEY_RECAP_2026_BANNER_DISMISSED, false)
+        recap2026Notified.value = prefs.getBoolean(KEY_RECAP_2026_NOTIFIED, false)
         filterNonMusicAudio.value = prefs.getBoolean(KEY_FILTER_NON_MUSIC_AUDIO, true)
         localMusicSort.value = readLocalMusicSort(KEY_LOCAL_MUSIC_SORT)
         downloadedMusicSort.value = readLocalMusicSort(KEY_DOWNLOADED_MUSIC_SORT)
@@ -1642,6 +1656,27 @@ object AppSettings {
         prefs.edit().putBoolean(KEY_REPLAY_GENRES, value).apply()
     }
 
+    fun setRecap2026Seen(value: Boolean) {
+        recap2026Seen.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_RECAP_2026_SEEN, value).apply()
+        }
+    }
+
+    fun setRecap2026BannerDismissed(value: Boolean) {
+        recap2026BannerDismissed.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_RECAP_2026_BANNER_DISMISSED, value).apply()
+        }
+    }
+
+    fun setRecap2026Notified(value: Boolean) {
+        recap2026Notified.value = value
+        if (this::prefs.isInitialized) {
+            prefs.edit().putBoolean(KEY_RECAP_2026_NOTIFIED, value).apply()
+        }
+    }
+
     fun setFilterNonMusicAudio(value: Boolean) {
         filterNonMusicAudio.value = value
         prefs.edit().putBoolean(KEY_FILTER_NON_MUSIC_AUDIO, value).apply()
@@ -1916,6 +1951,9 @@ object AppSettings {
         "downloaded_collections",
         KEY_LOCAL_MUSIC_FOLDER_URI,
         KEY_LAST_VERSION_CODE,
+        KEY_RECAP_2026_SEEN,
+        KEY_RECAP_2026_BANNER_DISMISSED,
+        KEY_RECAP_2026_NOTIFIED,
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -1994,6 +2032,9 @@ object AppSettings {
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
     private const val KEY_PAXSENIX_API_KEY = "paxsenix_api_key"
     private const val KEY_REPLAY_GENRES = "replay_genres"
+    private const val KEY_RECAP_2026_SEEN = "recap_2026_seen"
+    private const val KEY_RECAP_2026_BANNER_DISMISSED = "recap_2026_banner_dismissed"
+    private const val KEY_RECAP_2026_NOTIFIED = "recap_2026_notified"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_LOCAL_MUSIC_SORT = "local_music_sort"
     private const val KEY_DOWNLOADED_MUSIC_SORT = "downloaded_music_sort"

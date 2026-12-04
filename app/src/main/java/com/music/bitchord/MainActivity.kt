@@ -81,6 +81,7 @@ import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -134,6 +135,12 @@ import com.music.bitchord.data.model.SearchHistoryEntity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.music.bitchord.data.model.durationMillis
+import com.music.bitchord.data.recap.RECAP_BRAND_NAME
+import com.music.bitchord.data.recap.RECAP_YEAR
+import com.music.bitchord.data.recap.RecapDeepLink
+import com.music.bitchord.data.recap.RecapLoadState
+import com.music.bitchord.data.recap.RecapNotifier
+import com.music.bitchord.data.recap.RecapRepository
 import com.music.bitchord.data.scrobbling.LastFM
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibrarySort
@@ -242,6 +249,8 @@ import com.music.bitchord.ui.screens.LibraryGridPage
 import com.music.bitchord.ui.screens.LibraryScreen
 import com.music.bitchord.ui.screens.MoodGenrePlaylistsScreen
 import com.music.bitchord.ui.screens.SearchScreen
+import com.music.bitchord.ui.screens.recap.RecapLaunchSpotlightContent
+import com.music.bitchord.ui.screens.recap.RecapStoryScreen
 import com.music.bitchord.data.settings.SongSort
 import com.music.bitchord.ui.replay.ReplayScreen
 import com.music.bitchord.ui.replay.cards
@@ -266,6 +275,14 @@ import java.util.Locale
 
 /** A full first screen of a native YouTube Music radio before AutoPlay tops it up. */
 private const val INITIAL_RADIO_TRACKS = 24
+
+private data class RecapPlaybackSnapshot(
+    val queue: List<Song>,
+    val index: Int,
+    val positionMs: Long,
+    val wasPlaying: Boolean,
+    val volume: Float,
+)
 
 internal fun shouldSkipAfterDislike(
     previousStatus: LikeStatus,
@@ -319,6 +336,8 @@ class MainActivity : AppCompatActivity() {
         enableEdgeToEdge()
         // Before the composition, so a cold launch from a widget's artwork has
         // the request already standing by the time BitChordApp first reads it.
+        RecapNotifier.ensureChannel(this)
+        RecapDeepLink.consume(intent)
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         // Likewise for a link tapped or shared from another app — see [MusicLink].
@@ -429,6 +448,7 @@ class MainActivity : AppCompatActivity() {
         // Replaces what getIntent() returns, so the extra this consumes is the
         // one that just arrived and not the one the task was started with.
         setIntent(intent)
+        RecapDeepLink.consume(intent)
         PlayerDeepLink.consume(intent)
         JamInviteLink.consume(intent)
         MusicLink.consume(intent)
@@ -1220,6 +1240,148 @@ private fun BitChordApp(
             id = first?.playbackSourceId,
         )
         playFrom(songs, index, source)
+    }
+
+    // ---- Deja Echoes 2026 story state, notification delivery, and live preview ----
+    val recapState by RecapRepository.state.collectAsStateWithLifecycle()
+    val recapReady = (recapState as? RecapLoadState.Ready)?.recap
+    val recapSeen by AppSettings.recap2026Seen.collectAsStateWithLifecycle()
+    val recapBannerDismissed by AppSettings.recap2026BannerDismissed.collectAsStateWithLifecycle()
+    val openRecapRequested by RecapDeepLink.pending.collectAsStateWithLifecycle()
+    var showRecapStory by rememberSaveable { mutableStateOf(false) }
+    var showRecapLaunchPrompt by remember { mutableStateOf(false) }
+    var recapLaunchPromptEvaluated by rememberSaveable { mutableStateOf(false) }
+    var recapPreviewMuted by remember { mutableStateOf(false) }
+    var recapPreviewSlide by remember { mutableIntStateOf(0) }
+    var recapPreviewSnapshot by remember { mutableStateOf<RecapPlaybackSnapshot?>(null) }
+    var recapPreviewActive by remember { mutableStateOf(false) }
+    var recapMixStarted by remember { mutableStateOf(false) }
+    var lastRecapAccountKey by remember { mutableStateOf<String?>(null) }
+
+    val recapAccountKey = "$signedIn:${account?.email.orEmpty()}:${account?.name.orEmpty()}"
+    LaunchedEffect(recapAccountKey) {
+        if (lastRecapAccountKey != null && lastRecapAccountKey != recapAccountKey) {
+            RecapRepository.invalidate()
+        }
+        lastRecapAccountKey = recapAccountKey
+        RecapRepository.prefetchAsync(context, account)
+    }
+
+    val openRecapStory: () -> Unit = {
+        showRecapLaunchPrompt = false
+        showNowPlaying = false
+        recapPreviewSlide = 0
+        recapPreviewMuted = false
+        recapMixStarted = false
+        showRecapStory = true
+        AppSettings.setRecap2026Seen(true)
+        RecapNotifier.cancel(context)
+        if (RecapRepository.state.value is RecapLoadState.Idle) {
+            RecapRepository.prefetchAsync(context, account)
+        }
+    }
+
+    LaunchedEffect(openRecapRequested) {
+        if (openRecapRequested) {
+            RecapDeepLink.handled()
+            openRecapStory()
+        }
+    }
+
+    LaunchedEffect(
+        recapReady,
+        recapSeen,
+        showRecapStory,
+        showNowPlaying,
+        showReplay,
+        showSettings,
+        webSession,
+        legacyPackage,
+        showUpdateDialog,
+    ) {
+        val ready = recapReady ?: return@LaunchedEffect
+        RecapNotifier.postOnceIfEligible(context, ready)
+        if (
+            !recapSeen &&
+            !recapLaunchPromptEvaluated &&
+            !showRecapStory &&
+            !showNowPlaying &&
+            !showReplay &&
+            !showSettings &&
+            webSession == null &&
+            legacyPackage == null &&
+            !showUpdateDialog
+        ) {
+            recapLaunchPromptEvaluated = true
+            showRecapLaunchPrompt = true
+        }
+    }
+
+    val recapPreviewSong = recapReady?.topSong?.song ?: recapReady?.topSongs?.firstOrNull()?.song
+    val recapPreviewAvailable = recapPreviewSong != null &&
+        controller != null &&
+        !ListenTogether.state.value.inParty
+
+    fun startRecapPreviewIfNeeded() {
+        val c = controller ?: return
+        val song = recapPreviewSong ?: return
+        if (ListenTogether.state.value.inParty || recapPreviewActive) return
+        val existingQueue = player.queue.takeIf { it.size == c.mediaItemCount }
+            ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+        recapPreviewSnapshot = RecapPlaybackSnapshot(
+            queue = existingQueue,
+            index = c.currentMediaItemIndex,
+            positionMs = c.currentPosition.coerceAtLeast(0L),
+            wasPlaying = c.isPlaying || c.playWhenReady,
+            volume = c.volume.takeIf { it > 0f } ?: 1f,
+        )
+        recapPreviewActive = true
+        scope.launch {
+            c.volume = if (recapPreviewMuted) 0f else 1f
+            c.playSongs(listOf(song), 0)
+        }
+    }
+
+    fun finishRecapPreview(restorePlayback: Boolean) {
+        val c = controller
+        val snapshot = recapPreviewSnapshot
+        val wasPreviewing = recapPreviewActive
+        recapPreviewActive = false
+        recapPreviewSnapshot = null
+        if (c == null) return
+        c.volume = snapshot?.volume ?: 1f
+        if (!wasPreviewing || !restorePlayback) return
+        scope.launch {
+            if (snapshot != null && snapshot.queue.isNotEmpty()) {
+                val items = withContext(Dispatchers.Default) {
+                    snapshot.queue.map { it.toMediaItem() }
+                }
+                val restoreIdx = snapshot.index.coerceIn(0, items.lastIndex)
+                c.setMediaItems(items, restoreIdx, snapshot.positionMs)
+                c.prepare()
+                if (snapshot.wasPlaying) c.play() else c.pause()
+            } else {
+                c.pause()
+            }
+        }
+    }
+
+    LaunchedEffect(showRecapStory, recapPreviewSlide, recapPreviewAvailable, recapPreviewMuted) {
+        if (!showRecapStory) return@LaunchedEffect
+        if (recapPreviewActive) {
+            controller?.volume = if (recapPreviewMuted) 0f else 1f
+        } else if (recapPreviewAvailable && !recapPreviewMuted && (recapPreviewSlide == 3 || recapPreviewSlide == 4)) {
+            startRecapPreviewIfNeeded()
+        }
+    }
+
+    val recapStoryOpen = showRecapStory
+    DisposableEffect(recapStoryOpen) {
+        onDispose {
+            if (recapStoryOpen) {
+                finishRecapPreview(restorePlayback = !recapMixStarted)
+            }
+        }
     }
     LaunchedEffect(player.song?.videoId) {
         if (optimisticVersionSong?.videoId == player.song?.videoId ||
@@ -2281,6 +2443,11 @@ private fun BitChordApp(
         // leaves the tab bar and mini player in place.
         // Replay's three layers unwind in the order they were opened. Ahead of
         // every other handler because they are drawn over everything else.
+        BackHandler(enabled = showRecapStory) { showRecapStory = false }
+        BackHandler(enabled = showRecapLaunchPrompt && !showRecapStory) {
+            showRecapLaunchPrompt = false
+            AppSettings.setRecap2026Seen(true)
+        }
         BackHandler(enabled = showReplayShare) { showReplayShare = false }
         BackHandler(enabled = replayStory != null && !showReplayShare) { replayStory = null }
         BackHandler(
@@ -2796,6 +2963,11 @@ private fun BitChordApp(
                             onLoadMore = viewModel::loadMoreHome,
                             loadingMore = homeLoadingMore,
                             recentlyPlayedLoading = homeRecentlyPlayedLoading,
+                            recap = recapReady,
+                            recapBannerDismissed = recapBannerDismissed,
+                            recapSeen = recapSeen,
+                            onOpenRecap = openRecapStory,
+                            onDismissRecapBanner = { AppSettings.setRecap2026BannerDismissed(true) },
                         )
                         TAB_EXPLORE -> selectedMoodGenre?.let { category ->
                             MoodGenrePlaylistsScreen(
@@ -2987,6 +3159,8 @@ private fun BitChordApp(
                             pullState = libraryPull,
                             contentPadding = listPadding,
                             downloadedPlaylists = downloadedPlaylists,
+                            recap = recapReady,
+                            onOpenRecap = openRecapStory,
                         )
                     }
                 }
@@ -3430,6 +3604,67 @@ private fun BitChordApp(
                         memberSince = replay.memberSince,
                         page = replaySharePage,
                         onDismiss = { showReplayShare = false },
+                    )
+                }
+            }
+        }
+
+        // ---- Deja Echoes 2026 full-screen interactive story ----
+        if (showRecapStory) {
+            RecapStoryScreen(
+                loadState = recapState,
+                previewAvailable = recapPreviewAvailable,
+                isPreviewMuted = recapPreviewMuted,
+                onTogglePreviewMute = {
+                    val nextMuted = !recapPreviewMuted
+                    recapPreviewMuted = nextMuted
+                    if (recapPreviewActive) {
+                        controller?.volume = if (nextMuted) 0f else 1f
+                    } else if (!nextMuted && recapPreviewAvailable) {
+                        startRecapPreviewIfNeeded()
+                    }
+                },
+                onSlideChanged = { slideIndex ->
+                    recapPreviewSlide = slideIndex
+                },
+                onPlayMix = { mixSongs ->
+                    recapMixStarted = true
+                    controller?.volume = recapPreviewSnapshot?.volume ?: 1f
+                    recapPreviewActive = false
+                    recapPreviewSnapshot = null
+                    showRecapStory = false
+                    if (mixSongs.isNotEmpty()) {
+                        playFrom(
+                            mixSongs,
+                            0,
+                            QueueSource("$RECAP_BRAND_NAME $RECAP_YEAR", PlaybackSourceType.REPLAY),
+                        )
+                    }
+                },
+                onClose = {
+                    showRecapStory = false
+                },
+            )
+        }
+
+        // ---- One-time Deja Echoes 2026 launch highlight ----
+        if (showRecapLaunchPrompt && !showRecapStory) {
+            recapReady?.let { ready ->
+                ModalBottomSheet(
+                    onDismissRequest = {
+                        showRecapLaunchPrompt = false
+                        AppSettings.setRecap2026Seen(true)
+                    },
+                    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                    containerColor = MaterialTheme.colorScheme.background,
+                ) {
+                    RecapLaunchSpotlightContent(
+                        recap = ready,
+                        onExperience = openRecapStory,
+                        onDismiss = {
+                            showRecapLaunchPrompt = false
+                            AppSettings.setRecap2026Seen(true)
+                        },
                     )
                 }
             }

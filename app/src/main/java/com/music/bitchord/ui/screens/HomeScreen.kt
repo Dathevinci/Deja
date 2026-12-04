@@ -63,6 +63,7 @@ import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
 import java.util.Locale
 import com.music.bitchord.data.model.artworkAt
+import com.music.bitchord.data.recap.RecapData
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibraryViewType
 import com.music.bitchord.ui.components.HERO_CARD_RATIO
@@ -79,6 +80,7 @@ import com.music.bitchord.ui.components.thumbnailBorder
 import com.music.bitchord.ui.components.trackColumnWidth
 import com.music.bitchord.ui.player.MeshGradientBackground
 import com.music.bitchord.ui.player.MeshPalette
+import com.music.bitchord.ui.screens.recap.RecapHomeHeroBanner
 
 private const val RECENTS_TITLE = "Recents"
 private const val RECENT_TRACKS_PER_COLUMN = 4
@@ -110,6 +112,11 @@ fun HomeScreen(
     onLoadMore: (() -> Unit)? = null,
     loadingMore: Boolean = false,
     recentlyPlayedLoading: Boolean = false,
+    recap: RecapData? = null,
+    recapBannerDismissed: Boolean = false,
+    recapSeen: Boolean = false,
+    onOpenRecap: (() -> Unit)? = null,
+    onDismissRecapBanner: (() -> Unit)? = null,
 ) {
     val recentsViewType by AppSettings.homeRecentsViewType.collectAsStateWithLifecycle()
 
@@ -131,6 +138,17 @@ fun HomeScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
                 )
+            }
+            if (recap != null && !recapBannerDismissed && onOpenRecap != null) {
+                item(key = "echoes_2026_hero") {
+                    RecapHomeHeroBanner(
+                        recap = recap,
+                        canDismiss = recapSeen,
+                        onOpen = onOpenRecap,
+                        onDismiss = { onDismissRecapBanner?.invoke() },
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                }
             }
             if (!signedIn && onSignIn != null) {
                 item {

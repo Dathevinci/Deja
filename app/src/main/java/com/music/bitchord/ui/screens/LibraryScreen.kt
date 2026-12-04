@@ -45,6 +45,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.LibraryPage
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.UiState
+import com.music.bitchord.data.recap.RecapData
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.LibrarySort
 import com.music.bitchord.download.Downloads
@@ -62,6 +63,7 @@ import com.music.bitchord.ui.player.rememberArtworkColors
 import com.music.bitchord.ui.replay.ReplayCardRow
 import com.music.bitchord.ui.replay.ReplayHeroCard
 import com.music.bitchord.ui.replay.ReplayStoryPage
+import com.music.bitchord.ui.screens.recap.RecapLibraryCard
 import java.util.Locale
 
 /**
@@ -121,6 +123,8 @@ fun LibraryScreen(
      * without going through that folder.
      */
     downloadedPlaylists: List<SavedCollection> = emptyList(),
+    recap: RecapData? = null,
+    onOpenRecap: (() -> Unit)? = null,
 ) {
     val pinnedPlaylists by AppSettings.pinnedPlaylists.collectAsStateWithLifecycle()
     val onDevice = stringResource(R.string.on_device)
@@ -142,6 +146,14 @@ fun LibraryScreen(
                     color = MaterialTheme.colorScheme.onBackground,
                     modifier = Modifier.padding(horizontal = PAGE_GUTTER, vertical = 8.dp),
                 )
+            }
+            if (onOpenRecap != null) {
+                item(key = "echoes_2026") {
+                    RecapLibraryCard(
+                        recap = recap,
+                        onOpen = onOpenRecap,
+                    )
+                }
             }
             // Drawn whether or not anything has been played: with nothing behind
             // it the page still has to say the feature exists, or the only way

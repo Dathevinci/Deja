@@ -476,6 +476,31 @@ object InnertubeParser {
         return out.values.toList()
     }
 
+    /**
+     * Same layout-agnostic walk as [collectSongsDeep], but keeps repeated rows
+     * instead of collapsing by videoId. History feeds emit one row per play, so
+     * preserving duplicates lets year-in-review tally real repeat frequency.
+     */
+    fun collectSongsWithDuplicates(root: JsonElement): List<Song> {
+        val out = mutableListOf<Song>()
+        val pageCredit = pageCredit(root)
+        fun walk(node: JsonElement) {
+            when (node) {
+                is JsonObject -> {
+                    node["musicResponsiveListItemRenderer"]?.let { renderer ->
+                        parseResponsiveListItem(renderer as? JsonObject, pageCredit)
+                            ?.let(out::add)
+                    }
+                    node.values.forEach(::walk)
+                }
+                is JsonArray -> node.forEach(::walk)
+                else -> Unit
+            }
+        }
+        walk(root)
+        return out
+    }
+
     /** A playlist page's own tracks, the ones YouTube suggests adding, and the token for the rest. */
     data class PlaylistShelfPage(val songs: List<Song>, val suggested: List<Song>, val continuation: String?)
 
