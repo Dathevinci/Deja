@@ -456,11 +456,11 @@ private fun drawPosterBackdrop(canvas: Canvas, style: RecapVisualStyle) {
     }
 }
 
-private fun drawPosterMotif(canvas: Canvas, style: RecapVisualStyle) {
-    val accent = style.palette.accentArgb.toInt()
-    val secondary = style.palette.secondaryAccentArgb.toInt()
-    val seed = style.seedHash
-    when (style.motif) {
+private fun drawPosterMotif(canvas: Canvas, visualStyle: RecapVisualStyle) {
+    val accent = visualStyle.palette.accentArgb.toInt()
+    val secondary = visualStyle.palette.secondaryAccentArgb.toInt()
+    val seed = visualStyle.seedHash
+    when (visualStyle.motif) {
         RecapVisualMotif.VINYL_GROOVES -> {
             val cx = POSTER_W * (0.28f + 0.44f * posterSeedUnit(seed, 1))
             val cy = POSTER_H * (0.24f + 0.32f * posterSeedUnit(seed, 2))
