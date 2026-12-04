@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-ci-${{ github.event_name == 'pull_request' && github.ref || 'release' }}
+  cancel-in-progress: true
+
 jobs:
   build-android:
     if: "!endsWith(github.ref_name, '-win') && !endsWith(github.ref_name, '-windows') && !endsWith(github.ref_name, '-desktop')"
@@ -97,17 +101,33 @@ jobs:
         [android-only] windows_version: 1.6.3
         EOF
 
+        # Remove any orphaned draft releases for v1.7.1 left by an interrupted/concurrent upload.
+        DRAFT_IDS=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and (.tag_name == "v1.7.1" or .name == "Deja v1.7.1 [android-only]")) | .id' 2>/dev/null || true)
+        for DID in $DRAFT_IDS; do
+          gh api -X DELETE "repos/${{ github.repository }}/releases/$DID" || true
+        done
+
+        run_gh() {
+          "$@" > gh-step.log 2>&1 || {
+            while IFS= read -r line; do
+              echo "::error::$line"
+            done < gh-step.log
+            exit 1
+          }
+          cat gh-step.log
+        }
+
         if gh release view v1.7.1 >/dev/null 2>&1; then
-          gh release edit v1.7.1 --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest || true
+          run_gh gh release edit v1.7.1 --draft=false --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest
         else
-          gh release create v1.7.1 dist-apk/*.apk --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest || true
+          run_gh gh release create v1.7.1 --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest
         fi
-        gh release upload v1.7.1 dist-apk/*.apk --clobber || true
+        run_gh gh release upload v1.7.1 dist-apk/*.apk --clobber
 
         mkdir -p win-assets-163
-        gh release download v1.6.3 -D win-assets-163 -p "*.exe" -p "*.blockmap" -p "latest.yml" --clobber || true
+        run_gh gh release download v1.6.3 -D win-assets-163 -p "*.exe" -p "*.blockmap" -p "latest.yml" --clobber
         if ls win-assets-163/* >/dev/null 2>&1; then
-          gh release upload v1.7.1 win-assets-163/* --clobber || true
+          run_gh gh release upload v1.7.1 win-assets-163/* --clobber
         fi
 
         LATEST_TAG=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo "")
