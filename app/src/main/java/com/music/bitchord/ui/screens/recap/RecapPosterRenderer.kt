@@ -384,7 +384,7 @@ private fun drawCinemaBackdrop(
         val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
             alpha = (artAlpha * 255f).toInt()
             if (filmLook.artworkSaturation < 0.99f) {
-                val cm = ColorMatrix().apply { setToSaturation(filmLook.artworkSaturation) }
+                val cm = ColorMatrix().apply { setSaturation(filmLook.artworkSaturation) }
                 colorFilter = ColorMatrixColorFilter(cm)
             }
         }
