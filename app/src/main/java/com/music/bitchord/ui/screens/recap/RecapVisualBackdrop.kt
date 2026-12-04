@@ -1,6 +1,7 @@
 package com.music.bitchord.ui.screens.recap
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -135,7 +136,7 @@ fun RecapStyledBackdrop(
     val reduceAnimation by AppSettings.reduceAnimation.collectAsStateWithLifecycle()
     val shouldAnimate = animated && !reduceAnimation
     val colors = remember(style, slideIndex) { style.palette.toComposeColors(slideIndex) }
-    val colorSpec = if (shouldAnimate) tween<Color>(900) else snap()
+    val colorSpec: AnimationSpec<Color> = if (shouldAnimate) tween(900) else snap()
     val accent by animateColorAsState(colors.accent, colorSpec, label = "recapAccent")
     val secondary by animateColorAsState(colors.secondaryAccent, colorSpec, label = "recapSecondary")
 

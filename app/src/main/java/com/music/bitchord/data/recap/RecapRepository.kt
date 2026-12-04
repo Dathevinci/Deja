@@ -623,18 +623,18 @@ object RecapRepository {
                 if (seenIds.add(song.videoId)) add(song)
             }
             topSongs.forEach { offer(it.song) }
-            yt.recapSongs.forEach(::offer)
+            yt.recapSongs.forEach { offer(it) }
             scoredSongs.forEach { offer(it.song) }
-            yt.likedSongs.forEach(::offer)
-            yt.homeSupplementalSongs.forEach(::offer)
+            yt.likedSongs.forEach { offer(it) }
+            yt.homeSupplementalSongs.forEach { offer(it) }
         }
 
         // 8. Generate bespoke per-user visual style from listening fingerprint + top artwork.
         val artworkPool = buildList {
-            topSongs.firstOrNull()?.song?.thumbnailUrl?.let(::add)
-            topArtists.firstOrNull()?.artworkUrl?.let(::add)
-            topAlbums.firstOrNull()?.artworkUrl?.let(::add)
-            topSongs.drop(1).mapNotNull { it.song.thumbnailUrl }.forEach(::add)
+            topSongs.firstOrNull()?.song?.thumbnailUrl?.let { add(it) }
+            topArtists.firstOrNull()?.artworkUrl?.let { add(it) }
+            topAlbums.firstOrNull()?.artworkUrl?.let { add(it) }
+            addAll(topSongs.drop(1).mapNotNull { it.song.thumbnailUrl })
         }.distinct().take(3)
 
         val seedKey = buildSeedKey(
@@ -720,7 +720,7 @@ object RecapRepository {
             }
             bucket.days.forEach { (dayOfMonth, ms) ->
                 if (ms > 0L) {
-                    runCatching { ym.atDay(dayOfMonth) }.getOrNull()?.let(activeDates::add)
+                    runCatching { ym.atDay(dayOfMonth) }.getOrNull()?.let { activeDates.add(it) }
                 }
             }
         }
@@ -844,7 +844,7 @@ object RecapRepository {
                     }
                 }
             }
-            allItems.filter { it.browseId?.startsWith("UC") == true }.forEach(::add)
+            addAll(allItems.filter { it.browseId?.startsWith("UC") == true })
         }.distinctBy { it.browseId ?: it.title.lowercase(Locale.ROOT) }
 
         val albumItems = buildList {
@@ -856,7 +856,7 @@ object RecapRepository {
                     }
                 }
             }
-            allItems.filter { it.browseId?.startsWith("MPRE") == true }.forEach(::add)
+            addAll(allItems.filter { it.browseId?.startsWith("MPRE") == true })
         }.distinctBy { it.browseId ?: it.title.lowercase(Locale.ROOT) }
 
         val combinedSongs = (playlistSongs + directSongs + shelfTrackSongs)
@@ -879,7 +879,7 @@ object RecapRepository {
         val collected = mutableListOf<Song>()
         runCatching { InnertubeParser.collectSongsWithDuplicates(firstPage) }
             .getOrNull()
-            ?.let(collected::addAll)
+            ?.let { collected.addAll(it) }
 
         // Fetch one continuation page when offered for deeper play-frequency accuracy.
         val token = runCatching { InnertubeParser.continuationToken(firstPage) }.getOrNull()
@@ -890,7 +890,7 @@ object RecapRepository {
             if (secondPage != null) {
                 runCatching { InnertubeParser.collectSongsWithDuplicates(secondPage) }
                     .getOrNull()
-                    ?.let(collected::addAll)
+                    ?.let { collected.addAll(it) }
             }
         }
         return collected

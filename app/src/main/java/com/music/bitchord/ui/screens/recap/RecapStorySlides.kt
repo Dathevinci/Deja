@@ -156,7 +156,8 @@ private fun EchoesWelcomeSlide(
         Spacer(Modifier.height(22.dp))
 
         // Listener greeting + avatar
-        if (!recap.listenerAvatarUrl.isNullOrBlank()) {
+        val avatarUrl = recap.listenerAvatarUrl
+        if (!avatarUrl.isNullOrBlank()) {
             Box(
                 modifier = Modifier
                     .staggerEntrance(reveal, 0.08f)
@@ -171,7 +172,7 @@ private fun EchoesWelcomeSlide(
                     .background(Color.White.copy(alpha = 0.10f)),
             ) {
                 AsyncImage(
-                    model = recap.listenerAvatarUrl.artworkAt(ROW_ART_PX),
+                    model = avatarUrl.artworkAt(ROW_ART_PX),
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.fillMaxSize(),
@@ -486,7 +487,8 @@ private fun EchoesMilestonesSlide(
 
         // Streak & busiest day highlight row
         val busiestDay = remember(recap.busiestDayIso) { formatBusiestDay(recap.busiestDayIso) }
-        val hasHighlights = recap.longestStreakDays > 1 || busiestDay != null || !recap.peakMonthLabel.isNullOrBlank()
+        val peakMonth = recap.peakMonthLabel
+        val hasHighlights = recap.longestStreakDays > 1 || busiestDay != null || !peakMonth.isNullOrBlank()
         if (hasHighlights) {
             Spacer(Modifier.height(14.dp))
             RecapGlassCard(
@@ -529,10 +531,10 @@ private fun EchoesMilestonesSlide(
                                 )
                             }
                         }
-                    } else if (!recap.peakMonthLabel.isNullOrBlank()) {
+                    } else if (!peakMonth.isNullOrBlank()) {
                         Column {
                             Text(
-                                text = recap.peakMonthLabel,
+                                text = peakMonth,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.W700,
                                 color = Color.White,
@@ -892,9 +894,10 @@ private fun EchoesTopArtistSlide(
                     .padding(horizontal = 20.dp, vertical = 16.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
+                val fanShare = artist?.fanSharePercent
                 val fanBadgeText = when {
-                    artist?.fanSharePercent != null && artist.fanSharePercent in 1..100 ->
-                        stringResource(R.string.echoes_artist_fan_share, artist.fanSharePercent)
+                    fanShare != null && fanShare in 1..100 ->
+                        stringResource(R.string.echoes_artist_fan_share, fanShare)
                     artist != null ->
                         stringResource(R.string.echoes_artist_number_one_badge, recap.year)
                     else ->

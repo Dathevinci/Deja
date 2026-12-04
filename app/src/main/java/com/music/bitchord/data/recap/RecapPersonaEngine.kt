@@ -87,9 +87,10 @@ object RecapPersonaEngine {
 
         val normalizedGenres = topGenres.map { it.lowercase(Locale.ROOT) }
         val minutesPerSong = if (distinctSongs > 0) totalMinutes.toFloat() / distinctSongs else 0f
+        val resolvedPeakHour = peakHour ?: -1
 
         // 1. Nocturnal curator with meaningful volume
-        if ((peakHour in 0..4 || peakHour == 23) && totalMinutes >= 45L) {
+        if ((resolvedPeakHour in 0..4 || resolvedPeakHour == 23) && totalMinutes >= 45L) {
             return RecapPersona(
                 id = "midnight_architect",
                 title = "Midnight Architect",
@@ -133,7 +134,7 @@ object RecapPersonaEngine {
         }
 
         // 5. Dawn starter
-        if (peakHour in 5..8 && totalMinutes >= 30L) {
+        if (resolvedPeakHour in 5..8 && totalMinutes >= 30L) {
             return RecapPersona(
                 id = "dawn_catalyst",
                 title = "Dawn Catalyst",
@@ -144,7 +145,7 @@ object RecapPersonaEngine {
         }
 
         // 6. Golden hour twilight listener
-        if (peakHour in 17..20 && totalMinutes >= 45L) {
+        if (resolvedPeakHour in 17..20 && totalMinutes >= 45L) {
             return RecapPersona(
                 id = "golden_hour_drifter",
                 title = "Golden Hour Drifter",

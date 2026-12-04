@@ -203,7 +203,7 @@ object RecapStyleGenerator {
         }
         // Full-spectrum deterministic fallback gently biased by listening time-of-day mood.
         val rawHue = unitFloat(seedHash, shift = 0) * 360f
-        val moodAnchor = when (peakHour) {
+        val moodAnchor = when (peakHour ?: -1) {
             in 0..4, 22, 23 -> 252f // Indigo / ultraviolet midnight
             in 5..8 -> 38f          // Dawn gold / peach
             in 9..12 -> 196f        // Crisp cerulean morning
@@ -287,7 +287,7 @@ object RecapStyleGenerator {
         }
         val name = "$adj $motifNoun"
 
-        val tempoNote = when (peakHour) {
+        val tempoNote = when (peakHour ?: -1) {
             in 0..4, 22, 23 -> "tuned for after-hours depth"
             in 5..8 -> "lit with first-light clarity"
             in 17..20 -> "washed in twilight warmth"
