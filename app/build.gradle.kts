@@ -124,9 +124,9 @@ android {
         create("prod") {
             dimension = "env"
             // Matches defaultConfig — this is the package already shipped/installed.
-            // Android-only v1.7.0 bump (Deja Echoes 2026) while desktop package.json remains at 1.6.3:
-            versionCode = 35
-            versionName = "1.7.0"
+            // Android-only v1.7.1 bump ("That's peak" 2026 cinematic redesign) while desktop package.json remains at 1.6.3:
+            versionCode = 36
+            versionName = "1.7.1"
         }
     }
 

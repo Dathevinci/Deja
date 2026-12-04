@@ -140,7 +140,7 @@ fun HomeScreen(
                 )
             }
             if (recap != null && !recapBannerDismissed && onOpenRecap != null) {
-                item(key = "echoes_2026_hero") {
+                item(key = "peak_2026_hero") {
                     RecapHomeHeroBanner(
                         recap = recap,
                         canDismiss = recapSeen,

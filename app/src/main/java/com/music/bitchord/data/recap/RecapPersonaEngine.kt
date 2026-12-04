@@ -3,14 +3,14 @@ package com.music.bitchord.data.recap
 import java.util.Locale
 
 /**
- * Pure, deterministic classification of time-of-day rhythm and listener
- * archetype from real listening signals.
+ * Pure, deterministic classification of peak listening window and understated
+ * listener identity from real playback signals.
  */
 object RecapPersonaEngine {
 
     fun resolveTimeVibe(hourOfDayMs: List<Long>): RecapTimeVibe {
         if (hourOfDayMs.isEmpty()) {
-            return openHorizonVibe()
+            return anytimeVibe()
         }
         val limit = minOf(hourOfDayMs.size, 24)
         var peakHour = -1
@@ -23,43 +23,43 @@ object RecapPersonaEngine {
             }
         }
         if (peakHour < 0 || peakMs <= 0L) {
-            return openHorizonVibe()
+            return anytimeVibe()
         }
         val hourLabel = formatHourLabel(peakHour)
         return when (peakHour) {
             in 0..4 -> RecapTimeVibe(
-                title = "After-Hours Drift",
-                subtitle = "Your sharpest listening happened long after midnight, when the noise faded out.",
+                title = "After midnight",
+                detail = "Most of your listening peaked around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
             in 5..8 -> RecapTimeVibe(
-                title = "Dawn Chaser",
-                subtitle = "You greeted first light with headphones on and momentum already building.",
+                title = "Early morning",
+                detail = "Your day started with music around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
             in 9..12 -> RecapTimeVibe(
-                title = "Morning Current",
-                subtitle = "Bright morning sessions carried steady energy through the start of your days.",
+                title = "Late morning",
+                detail = "Your busiest listening window hit around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
             in 13..16 -> RecapTimeVibe(
-                title = "Daylight Pulse",
-                subtitle = "Afternoon queues kept your focus dialed in and your tempo moving.",
+                title = "Afternoon",
+                detail = "Midday sessions peaked around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
             in 17..20 -> RecapTimeVibe(
-                title = "Golden Hour",
-                subtitle = "Your soundtrack peaked as the sun dipped and the evening opened up.",
+                title = "Evening",
+                detail = "You listened most as the day wound down around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
             else -> RecapTimeVibe(
-                title = "Neon Nocturne",
-                subtitle = "Late-evening replays set the atmosphere as the night settled in.",
+                title = "Late night",
+                detail = "Your listening hit its stride around $hourLabel.",
                 hourLabel = hourLabel,
                 peakHour = peakHour,
             )
@@ -74,14 +74,13 @@ object RecapPersonaEngine {
         peakHour: Int?,
         topGenres: List<String>,
         isStarter: Boolean,
+        distinctAlbums: Int = 0,
     ): RecapPersona {
         if (isStarter) {
             return RecapPersona(
-                id = "sound_voyager",
-                title = "Sound Voyager",
-                subtitle = "Ready for First Spin",
-                description = "Your 2026 canvas is fresh and tuned to your style. Play your favorite records on Deja or sign in to YouTube Music to watch your Echoes evolve.",
-                traitTags = listOf("Fresh Canvas", "First Chapter", "Open Ears"),
+                id = "fresh_start",
+                title = "Fresh start",
+                summary = "Play a few tracks on Deja or sign in to YouTube Music to build your $RECAP_YEAR story.",
             )
         }
 
@@ -89,118 +88,107 @@ object RecapPersonaEngine {
         val minutesPerSong = if (distinctSongs > 0) totalMinutes.toFloat() / distinctSongs else 0f
         val resolvedPeakHour = peakHour ?: -1
 
-        // 1. Nocturnal curator with meaningful volume
+        // 1. Late-night listener with meaningful volume
         if ((resolvedPeakHour in 0..4 || resolvedPeakHour == 23) && totalMinutes >= 45L) {
             return RecapPersona(
-                id = "midnight_architect",
-                title = "Midnight Architect",
-                subtitle = "After-Hours Sound Curator",
-                description = "When the rest of the world clocks out, you press play. Your 2026 soundtrack thrived in quiet, glowing late-night hours.",
-                traitTags = listOf("Night Owl", "Deep Focus", "Late Replays"),
+                id = "late_night_listener",
+                title = "Late-night listener",
+                summary = "Your best sessions happened long after everyone else called it a night.",
             )
         }
 
-        // 2. High devotion to a single favorite artist
+        // 2. High loyalty to one favorite artist
         if (topArtistSharePercent != null && topArtistSharePercent >= 26) {
             return RecapPersona(
-                id = "velvet_devotee",
-                title = "Velvet Devotee",
-                subtitle = "Unshakable Loyal Listener",
-                description = "You know exactly who moves you. Rather than skimming the surface, you lived inside your favorite artist's world all year.",
-                traitTags = listOf("Deep Loyalty", "Signature Sound", "True Devotee"),
+                id = "front_row_fan",
+                title = "Front-row fan",
+                summary = "You stayed loyal to one artist at the top of your rotation all year.",
             )
         }
 
-        // 3. Broad explorer across many artists with low concentration
+        // 3. Broad explorer across many artists
         if (distinctArtists >= 24 && (topArtistSharePercent == null || topArtistSharePercent < 15)) {
             return RecapPersona(
-                id = "sonic_cartographer",
-                title = "Sonic Cartographer",
-                subtitle = "Borderless Music Explorer",
-                description = "No single lane could hold your curiosity in 2026. You charted new voices, left-field cuts, and wide-ranging catalogs every month.",
-                traitTags = listOf("Wide Range", "Curious Ears", "Genre Hopper"),
+                id = "wide_horizon",
+                title = "Wide horizon",
+                summary = "You jumped between dozens of artists without ever staying in one lane.",
             )
         }
 
-        // 4. Repeat-heavy anthem listener
-        if (distinctSongs in 1..45 && (minutesPerSong >= 9f || totalMinutes >= 120L && distinctSongs <= 20)) {
+        // 4. Repeat-heavy track listener
+        if (distinctSongs in 1..45 && (minutesPerSong >= 9f || (totalMinutes >= 120L && distinctSongs <= 20))) {
             return RecapPersona(
-                id = "loop_alchemist",
-                title = "Loop Alchemist",
-                subtitle = "Anthem Replay Specialist",
-                description = "When a track hits right, you run it back until every detail feels permanent. You turned a tight inner circle of songs into 2026 classics.",
-                traitTags = listOf("Repeat Master", "Tight Rotation", "Instant Classics"),
+                id = "on_repeat",
+                title = "On repeat",
+                summary = "When a track clicked, you ran it back until it defined your year.",
             )
         }
 
-        // 5. Dawn starter
+        // 5. Full-album listener
+        if (distinctAlbums in 1..18 && distinctSongs >= distinctAlbums * 4 && totalMinutes >= 90L) {
+            return RecapPersona(
+                id = "album_devotee",
+                title = "Album devotee",
+                summary = "You kept coming back to full records instead of skipping around singles.",
+            )
+        }
+
+        // 6. Early-morning starter
         if (resolvedPeakHour in 5..8 && totalMinutes >= 30L) {
             return RecapPersona(
-                id = "dawn_catalyst",
-                title = "Dawn Catalyst",
-                subtitle = "First-Light Tone Setter",
-                description = "You set the pace early. Before the day got loud, your headphones were already spinning the energy you wanted to carry.",
-                traitTags = listOf("Early Riser", "Bright Start", "Steady Rhythm"),
+                id = "early_riser",
+                title = "Early riser",
+                summary = "Your headphones were on before the rest of the day even started.",
             )
         }
 
-        // 6. Golden hour twilight listener
+        // 7. Evening regular
         if (resolvedPeakHour in 17..20 && totalMinutes >= 45L) {
             return RecapPersona(
-                id = "golden_hour_drifter",
-                title = "Golden Hour Drifter",
-                subtitle = "Sunset Soundtrack Maker",
-                description = "Your listening came alive as daylight softened into evening — blending warm melodies, unwind grooves, and cinematic hooks.",
-                traitTags = listOf("Sunset Mood", "Warm Cadence", "Evening Flow"),
+                id = "evening_regular",
+                title = "Evening regular",
+                summary = "Most of your listening landed as the afternoon turned into night.",
             )
         }
 
-        // 7. High-energy / rhythmic genre lean
-        if (normalizedGenres.any { genre -> KINETIC_GENRES.any { it in genre } }) {
+        // 8. High-tempo genre lean
+        if (normalizedGenres.any { genre -> UPBEAT_GENRES.any { it in genre } }) {
             return RecapPersona(
-                id = "kinetic_pulse",
-                title = "Kinetic Pulse",
-                subtitle = "High-Voltage Rhythm Seeker",
-                description = "Groove, bass, and forward motion defined your 2026 rotation. Your queue stayed wired for momentum from track one.",
-                traitTags = listOf("High Energy", "Bass Forward", "Rhythm Driven"),
+                id = "always_moving",
+                title = "Always moving",
+                summary = "High-energy tracks and heavy rhythm carried your queue through $RECAP_YEAR.",
             )
         }
 
-        // 8. Atmospheric / indie / mellow genre lean
-        if (normalizedGenres.any { genre -> ATMOSPHERIC_GENRES.any { it in genre } }) {
+        // 9. Mellow / indie / acoustic genre lean
+        if (normalizedGenres.any { genre -> MELLOW_GENRES.any { it in genre } }) {
             return RecapPersona(
-                id = "velvet_dreamer",
-                title = "Velvet Dreamer",
-                subtitle = "Atmosphere & Texture Collector",
-                description = "You gravitated toward songs with space, warmth, and feeling — building a 2026 soundtrack made for slow drifts and clear headphones.",
-                traitTags = listOf("Rich Texture", "Mood Forward", "Headphone Cinema"),
+                id = "headphone_listener",
+                title = "Headphone listener",
+                summary = "You leaned toward warm records and tracks built for quiet focus.",
             )
         }
 
-        // 9. High-volume marathon listener
+        // 10. High-volume year-round listener
         if (totalMinutes >= 1_500L) {
             return RecapPersona(
-                id = "endless_frequency",
-                title = "Endless Frequency",
-                subtitle = "Always-On Soundtrack",
-                description = "Music wasn't background noise in 2026 — it was the through-line. You stayed tuned in across long stretches and shifting seasons.",
-                traitTags = listOf("Always Playing", "Long Sessions", "Deep Catalog"),
+                id = "always_playing",
+                title = "Always playing",
+                summary = "Music stayed on in the background and the foreground all year long.",
             )
         }
 
-        // 10. Balanced tasteful curator fallback
+        // 11. Clean balanced fallback
         return RecapPersona(
-            id = "echo_curator",
-            title = "Echo Curator",
-            subtitle = "Intentional Taste Maker",
-            description = "Balanced, deliberate, and unmistakably yours — your 2026 listening blended reliable favorites with fresh turns right on cue.",
-            traitTags = listOf("Curated Taste", "Balanced Flow", "Pure Signal"),
+            id = "daylight_soundtrack",
+            title = "Daylight soundtrack",
+            summary = "A steady mix of trusted favorites and new finds across $RECAP_YEAR.",
         )
     }
 
-    private fun openHorizonVibe(): RecapTimeVibe = RecapTimeVibe(
-        title = "Open Horizon",
-        subtitle = "Your listening moves across the clock whenever the right track calls.",
+    private fun anytimeVibe(): RecapTimeVibe = RecapTimeVibe(
+        title = "Around the clock",
+        detail = "Your plays spread evenly across the day.",
         hourLabel = "Anytime",
         peakHour = null,
     )
@@ -212,13 +200,13 @@ object RecapPersonaEngine {
         else -> "${hour - 12} PM"
     }
 
-    private val KINETIC_GENRES = setOf(
+    private val UPBEAT_GENRES = setOf(
         "hip-hop", "hip hop", "rap", "trap", "drill", "phonk", "electronic",
         "edm", "house", "techno", "drum & bass", "dubstep", "reggaeton",
         "afrobeats", "latin", "hyperpop", "dance", "punjabi", "bhangra",
     )
 
-    private val ATMOSPHERIC_GENRES = setOf(
+    private val MELLOW_GENRES = setOf(
         "indie", "alternative", "shoegaze", "dream pop", "ambient", "lo-fi",
         "folk", "acoustic", "singer-songwriter", "jazz", "soul", "r&b",
         "downtempo", "chillout", "classical", "post-rock", "psychedelic",

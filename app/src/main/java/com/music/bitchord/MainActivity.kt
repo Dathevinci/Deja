@@ -1242,7 +1242,7 @@ private fun BitChordApp(
         playFrom(songs, index, source)
     }
 
-    // ---- Deja Echoes 2026 story state, notification delivery, and live preview ----
+    // ---- That's peak 2026 story state, notification delivery, and live preview ----
     val recapState by RecapRepository.state.collectAsStateWithLifecycle()
     val recapReady = (recapState as? RecapLoadState.Ready)?.recap
     val recapSeen by AppSettings.recap2026Seen.collectAsStateWithLifecycle()
@@ -3609,7 +3609,7 @@ private fun BitChordApp(
             }
         }
 
-        // ---- Deja Echoes 2026 full-screen interactive story ----
+        // ---- That's peak 2026 full-screen interactive story ----
         if (showRecapStory) {
             RecapStoryScreen(
                 loadState = recapState,
@@ -3647,7 +3647,7 @@ private fun BitChordApp(
             )
         }
 
-        // ---- One-time Deja Echoes 2026 launch highlight ----
+        // ---- One-time That's peak 2026 launch highlight ----
         if (showRecapLaunchPrompt && !showRecapStory) {
             recapReady?.let { ready ->
                 ModalBottomSheet(
@@ -3656,7 +3656,8 @@ private fun BitChordApp(
                         AppSettings.setRecap2026Seen(true)
                     },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = MaterialTheme.colorScheme.background,
+                    containerColor = Color(0xFF09090C),
+                    contentColor = Color.White,
                 ) {
                     RecapLaunchSpotlightContent(
                         recap = ready,

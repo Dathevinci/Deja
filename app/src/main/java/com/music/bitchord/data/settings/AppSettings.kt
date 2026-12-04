@@ -580,15 +580,15 @@ object AppSettings {
      */
     val replayGenres = MutableStateFlow(true)
 
-    // ── Deja Echoes 2026 ────────────────────────────────────────────────────
+    // ── That's peak 2026 ────────────────────────────────────────────────────
 
-    /** Whether the user has opened their 2026 Deja Echoes story at least once. */
+    /** Whether the user has opened their 2026 "That's peak" story at least once. */
     val recap2026Seen = MutableStateFlow(false)
 
-    /** Whether the user explicitly dismissed the 2026 Deja Echoes hero banner on Home. */
+    /** Whether the user explicitly dismissed the 2026 "That's peak" hero banner on Home. */
     val recap2026BannerDismissed = MutableStateFlow(false)
 
-    /** Whether the one-time celebratory 2026 Deja Echoes notification was already delivered. */
+    /** Whether the one-time 2026 "That's peak" notification was already delivered. */
     val recap2026Notified = MutableStateFlow(false)
 
     // ── Library ─────────────────────────────────────────────────────────────
@@ -1954,6 +1954,9 @@ object AppSettings {
         KEY_RECAP_2026_SEEN,
         KEY_RECAP_2026_BANNER_DISMISSED,
         KEY_RECAP_2026_NOTIFIED,
+        "recap_2026_seen",
+        "recap_2026_banner_dismissed",
+        "recap_2026_notified",
     )
 
     const val DEFAULT_CACHE_LIMIT_BYTES = 512L * 1024 * 1024
@@ -2032,9 +2035,9 @@ object AppSettings {
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
     private const val KEY_PAXSENIX_API_KEY = "paxsenix_api_key"
     private const val KEY_REPLAY_GENRES = "replay_genres"
-    private const val KEY_RECAP_2026_SEEN = "recap_2026_seen"
-    private const val KEY_RECAP_2026_BANNER_DISMISSED = "recap_2026_banner_dismissed"
-    private const val KEY_RECAP_2026_NOTIFIED = "recap_2026_notified"
+    private const val KEY_RECAP_2026_SEEN = "peak_2026_seen"
+    private const val KEY_RECAP_2026_BANNER_DISMISSED = "peak_2026_banner_dismissed"
+    private const val KEY_RECAP_2026_NOTIFIED = "peak_2026_notified"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_LOCAL_MUSIC_SORT = "local_music_sort"
     private const val KEY_DOWNLOADED_MUSIC_SORT = "downloaded_music_sort"

@@ -84,30 +84,30 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        cat << 'EOF' > release-notes-v1.7.0.md
-        - **Deja Echoes 2026 (Personalized Year-in-Review Story)**: Experience your 2026 in sound across 7 kinetic story slides blending YouTube Music Recap & listening history with on-device Deja stats — available for every listener, signed-in or guest.
-        - **Unique Visual Style Per User**: Every listener gets a deterministic, personalized color palette, animated mesh aura, typography flair, and generative backdrop motif (*Vinyl Grooves, Prism Waves, Stardust Grid, Aurora Ribbon, Halftone Pulse,* or *Liquid Glass*) tuned to their top artwork and listening rhythm.
-        - **Shareable Editorial Poster & 2026 Mix**: Export a high-res 1080×1920 Deja Echoes 2026 poster card straight to Android Share, or tap **Play My 2026 Mix** to queue your top tracks immediately.
-        - **Celebratory Discovery & One-Time Notification**: Look for your personalized Echoes 2026 hero card at the top of Home, anytime inside Library, or via the one-time celebratory notification.
+        cat << 'EOF' > release-notes-v1.7.1.md
+        - **That's peak · 2026 (Cinematic Year-in-Review)**: Redesigned from the ground up with clean, darkroom-graded cinema slides inspired by YouTube Rewind and Deja's obsidian editorial style — blending YouTube Music Recap & listening history with on-device Deja stats for every listener.
+        - **Artwork-First Cinema Grading**: Full-bleed real album & artist artwork with silky Ken Burns motion and a deterministic per-listener film look (*Noir, Darkroom, Bloom, Mono,* or *Midnight*) tuned to your #1 artwork and peak listening hour.
+        - **Editorial Share Poster & 2026 Mix**: Export a crisp 1080×1920 **"That's peak."** editorial poster card straight to Android Share, or tap **Play 2026 Mix** to queue your top tracks immediately.
+        - **Native Deja Discovery**: Open **"That's peak · 2026"** from the clean editorial card on Home, anytime inside Library, or via your one-time notification (`deja://peak`).
         - **Legacy Upgrade Helper**:
           1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
-          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.7.0 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
+          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.7.1 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
 
         ---
         [android-only] windows_version: 1.6.3
         EOF
 
-        if gh release view v1.7.0 >/dev/null 2>&1; then
-          gh release edit v1.7.0 --title "Deja v1.7.0 [android-only]" --notes-file release-notes-v1.7.0.md --latest || true
+        if gh release view v1.7.1 >/dev/null 2>&1; then
+          gh release edit v1.7.1 --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest || true
         else
-          gh release create v1.7.0 dist-apk/*.apk --title "Deja v1.7.0 [android-only]" --notes-file release-notes-v1.7.0.md --latest || true
+          gh release create v1.7.1 dist-apk/*.apk --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest || true
         fi
-        gh release upload v1.7.0 dist-apk/*.apk --clobber || true
+        gh release upload v1.7.1 dist-apk/*.apk --clobber || true
 
         mkdir -p win-assets-163
         gh release download v1.6.3 -D win-assets-163 -p "*.exe" -p "*.blockmap" -p "latest.yml" --clobber || true
         if ls win-assets-163/* >/dev/null 2>&1; then
-          gh release upload v1.7.0 win-assets-163/* --clobber || true
+          gh release upload v1.7.1 win-assets-163/* --clobber || true
         fi
 
         LATEST_TAG=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo "")
@@ -116,11 +116,12 @@ jobs:
         fi
         if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
           TAG_NAME="${GITHUB_REF#refs/tags/}"
-          if [ "$TAG_NAME" != "v1.7.0" ]; then
+          if [ "$TAG_NAME" != "v1.7.1" ]; then
             gh release view "$TAG_NAME" >/dev/null 2>&1 || gh release create "$TAG_NAME" --title "Deja $TAG_NAME" --notes "Deja $TAG_NAME for Windows & Android" || true
           fi
           gh release upload "$TAG_NAME" dist-apk/*.apk --clobber || true
         fi
+        gh release upload v1.7.0 dist-apk/*.apk --clobber || true
         gh release upload v1.6.5 dist-apk/*.apk --clobber || true
         gh release upload v1.6.4 dist-apk/*.apk --clobber || true
         gh release upload v1.6.3 dist-apk/*.apk --clobber || true

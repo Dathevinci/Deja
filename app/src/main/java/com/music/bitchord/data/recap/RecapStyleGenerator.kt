@@ -16,17 +16,16 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.nio.ByteBuffer
 import java.security.MessageDigest
-import java.util.Locale
-import kotlin.math.abs
 import kotlin.math.sqrt
 
 /**
- * Deterministically builds a bespoke per-user visual style ([RecapVisualStyle])
- * from the listener's identity seed, top artwork hues, persona, and peak hour.
+ * Deterministically assigns a restrained cinema color grade ([RecapFilmLook])
+ * and contrast-verified darkroom palette ([RecapColorPalette]) from each
+ * listener's top artwork, peak hour, and identity seed.
  *
  * Pure Android/JVM types only (no Compose UI dependency) so both Compose
  * story slides and offscreen Canvas poster rendering consume the exact same
- * contrast-verified ARGB palette.
+ * color tokens.
  */
 object RecapStyleGenerator {
 
@@ -35,7 +34,20 @@ object RecapStyleGenerator {
     private const val MAX_ARTWORK_PROBES = 3
     private const val ARTWORK_TIMEOUT_MS = 2_000L
     private const val CHROMATIC_SAT_MIN = 0.14f
-    private const val MIN_ACCENT_CONTRAST = 4.6
+    private const val MIN_ACCENT_CONTRAST = 5.0
+
+    private const val PRIMARY_INK_ARGB = 0xFFFFFFFFL
+    private const val SECONDARY_INK_ARGB = 0xFFA6A6AEL
+    private const val HAIRLINE_ARGB = 0x24FFFFFFL
+    private const val OLED_FLOOR_ARGB = 0xFF050507L
+    private const val DEJA_RUBY_ARGB = 0xFFFA2D48L
+    private const val DEJA_RUBY_HUE = 352f
+
+    private data class ArtworkColor(
+        val hue: Float,
+        val saturation: Float,
+        val isMonochrome: Boolean,
+    )
 
     suspend fun generate(
         context: Context,
@@ -48,89 +60,37 @@ object RecapStyleGenerator {
         val digest = sha256(canonicalSeed)
         val seedHash = readLong(digest, 0)
         val secondaryHash = readLong(digest, 8)
-        val tertiaryHash = readLong(digest, 16)
 
-        val artworkHues = extractArtworkHues(context, artworkUrls)
-
+        val artworkColor = extractDominantArtworkColor(context, artworkUrls)
         val primaryHue = resolvePrimaryHue(
-            artworkHues = artworkHues,
+            artworkColor = artworkColor,
             seedHash = seedHash,
             peakHour = peakHour,
         )
-        val secondaryHue = resolveSecondaryHue(
-            primaryHue = primaryHue,
-            artworkHues = artworkHues,
+        val filmLook = resolveFilmLook(
+            artworkColor = artworkColor,
+            peakHour = peakHour,
+            seedHash = seedHash,
             secondaryHash = secondaryHash,
         )
-        val bridgeHue = normalizeHue(primaryHue + ((shortestArc(primaryHue, secondaryHue)) * 0.52f) + 26f)
-        val deepHue = normalizeHue(primaryHue - 24f + ((tertiaryHash and 0x0F).toFloat() - 7.5f))
-
-        val satBoost = 0.08f * unitFloat(secondaryHash, shift = 16)
-        val mesh0 = hslToOpaqueArgb(primaryHue, (0.68f + satBoost).coerceAtMost(0.86f), 0.30f)
-        val mesh1 = hslToOpaqueArgb(secondaryHue, (0.72f + satBoost).coerceAtMost(0.90f), 0.40f)
-        val mesh2 = hslToOpaqueArgb(bridgeHue, (0.64f + satBoost).coerceAtMost(0.84f), 0.27f)
-        val mesh3 = hslToOpaqueArgb(deepHue, (0.50f + satBoost * 0.6f).coerceAtMost(0.70f), 0.16f)
-
-        val baseDarkInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.42f, 0.085f))
-        val accentInt = ensureContrast(
-            hue = secondaryHue,
-            saturation = 0.86f,
-            initialLightness = 0.68f,
-            backgroundRgb = baseDarkInt,
-        )
-        val secondaryAccentInt = ensureContrast(
-            hue = primaryHue,
-            saturation = 0.80f,
-            initialLightness = 0.72f,
-            backgroundRgb = baseDarkInt,
-        )
-        val surfaceGlassBase = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.36f, 0.24f))
-        val borderGlowBase = ColorUtils.HSLToColor(floatArrayOf(secondaryHue, 0.78f, 0.76f))
-
-        val palette = RecapColorPalette(
-            meshColorsArgb = listOf(mesh0, mesh1, mesh2, mesh3),
-            slideHueOffsets = buildSlideHueOffsets(tertiaryHash),
-            accentArgb = accentInt.toArgbLong(),
-            secondaryAccentArgb = secondaryAccentInt.toArgbLong(),
-            surfaceGlassArgb = withAlpha(surfaceGlassBase, 0x3A),
-            borderGlowArgb = withAlpha(borderGlowBase, 0x6E),
-            baseDarkArgb = baseDarkInt.toArgbLong(),
-        )
-
-        val motifEntries = RecapVisualMotif.entries
-        val motif = motifEntries[positiveMod(seedHash ushr 12, motifEntries.size)]
-
-        val flairEntries = RecapTypographyFlair.entries
-        val typographyFlair = flairEntries[positiveMod(secondaryHash ushr 24, flairEntries.size)]
-
-        val (styleName, styleTagline) = describeStyle(
+        val palette = buildPalette(
+            filmLook = filmLook,
             primaryHue = primaryHue,
-            motif = motif,
-            peakHour = peakHour,
-            variantBits = tertiaryHash,
+            artworkIsMonochrome = artworkColor?.isMonochrome == true,
         )
-
-        val hex4 = ((seedHash xor (secondaryHash ushr 17)) and 0xFFFFL)
-            .toString(16)
-            .uppercase(Locale.ROOT)
-            .padStart(4, '0')
-        val signatureCode = "ECHO-${RECAP_YEAR % 100} · #$hex4"
 
         return RecapVisualStyle(
-            styleName = styleName,
-            styleTagline = styleTagline,
-            signatureCode = signatureCode,
-            motif = motif,
-            typographyFlair = typographyFlair,
+            filmLook = filmLook,
             palette = palette,
+            primaryHue = primaryHue,
             seedHash = seedHash,
         )
     }
 
-    private suspend fun extractArtworkHues(
+    private suspend fun extractDominantArtworkColor(
         context: Context,
         artworkUrls: List<String>,
-    ): List<Float> {
+    ): ArtworkColor? {
         val candidates = artworkUrls
             .asSequence()
             .map { it.trim() }
@@ -138,15 +98,15 @@ object RecapStyleGenerator {
             .distinct()
             .take(MAX_ARTWORK_PROBES)
             .toList()
-        if (candidates.isEmpty()) return emptyList()
+        if (candidates.isEmpty()) return null
 
-        val hues = mutableListOf<Float>()
+        var fallbackMonochrome: ArtworkColor? = null
         for (url in candidates) {
             val bitmap = withTimeoutOrNull(ARTWORK_TIMEOUT_MS) {
                 withContext(Dispatchers.IO) {
                     runCatching {
                         val request = ImageRequest.Builder(context)
-                            .data(url.artworkAt(CARD_ART_PX))
+                            .data(url.artworkAt(CARD_ART_PX) ?: url)
                             .size(PALETTE_PX)
                             .allowHardware(false)
                             .build()
@@ -156,17 +116,21 @@ object RecapStyleGenerator {
                 }
             } ?: continue
 
-            val hue = withContext(Dispatchers.Default) {
-                runCatching { vibrantHueOf(bitmap) }.getOrNull()
+            val sampled = withContext(Dispatchers.Default) {
+                runCatching { analyzeArtworkColor(bitmap) }.getOrNull()
+            } ?: continue
+
+            if (!sampled.isMonochrome) {
+                return sampled
             }
-            if (hue != null) {
-                hues += hue
+            if (fallbackMonochrome == null) {
+                fallbackMonochrome = sampled
             }
         }
-        return hues
+        return fallbackMonochrome
     }
 
-    private fun vibrantHueOf(bitmap: Bitmap): Float? {
+    private fun analyzeArtworkColor(bitmap: Bitmap): ArtworkColor? {
         val filtered = Palette.from(bitmap).maximumColorCount(SWATCH_COUNT).generate().swatches
         val swatches = filtered.ifEmpty {
             Palette.from(bitmap).clearFilters().maximumColorCount(SWATCH_COUNT).generate().swatches
@@ -174,73 +138,251 @@ object RecapStyleGenerator {
         if (swatches.isEmpty()) return null
 
         val hsl = FloatArray(3)
-        var bestHue: Float? = null
+        var bestHue = DEJA_RUBY_HUE
+        var bestSat = 0f
         var bestScore = -1f
+        var maxSat = 0f
+
         for (swatch in swatches) {
             ColorUtils.colorToHSL(swatch.rgb, hsl)
             val saturation = hsl[1]
+            if (saturation > maxSat) maxSat = saturation
             if (saturation < CHROMATIC_SAT_MIN) continue
             val score = saturation * sqrt(swatch.population.toFloat().coerceAtLeast(1f))
             if (score > bestScore) {
                 bestScore = score
                 bestHue = hsl[0]
+                bestSat = saturation
             }
         }
-        return bestHue
+
+        if (bestScore < 0f) {
+            return ArtworkColor(hue = DEJA_RUBY_HUE, saturation = maxSat, isMonochrome = true)
+        }
+        return ArtworkColor(
+            hue = normalizeHue(bestHue),
+            saturation = bestSat,
+            isMonochrome = maxSat < CHROMATIC_SAT_MIN,
+        )
     }
 
     private fun resolvePrimaryHue(
-        artworkHues: List<Float>,
+        artworkColor: ArtworkColor?,
         seedHash: Long,
         peakHour: Int?,
     ): Float {
-        val topArtworkHue = artworkHues.firstOrNull()
-        if (topArtworkHue != null) {
-            // Preserve the artwork's real hue while adding a subtle deterministic micro-shift
-            // so two listeners with the same #1 sleeve still receive distinct personal tints.
-            val microShift = (unitFloat(seedHash, shift = 4) - 0.5f) * 16f
-            return normalizeHue(topArtworkHue + microShift)
+        if (artworkColor != null && !artworkColor.isMonochrome) {
+            // Stay true to the #1 sleeve's real hue with a tiny deterministic shift.
+            val microShift = (unitFloat(seedHash, shift = 4) - 0.5f) * 10f
+            return normalizeHue(artworkColor.hue + microShift)
         }
-        // Full-spectrum deterministic fallback gently biased by listening time-of-day mood.
         val rawHue = unitFloat(seedHash, shift = 0) * 360f
-        val moodAnchor = when (peakHour ?: -1) {
-            in 0..4, 22, 23 -> 252f // Indigo / ultraviolet midnight
-            in 5..8 -> 38f          // Dawn gold / peach
-            in 9..12 -> 196f        // Crisp cerulean morning
-            in 13..16 -> 162f       // Electric teal / emerald daylight
-            in 17..20 -> 14f        // Sunset coral / amber
-            else -> rawHue
+        val hourAnchor = when (peakHour ?: -1) {
+            in 0..4, 22, 23 -> 222f // Cool midnight sapphire
+            in 5..8 -> 34f          // Warm early-morning amber
+            in 17..20 -> 24f        // Warm darkroom copper
+            else -> DEJA_RUBY_HUE
         }
-        return normalizeHue(rawHue + shortestArc(rawHue, moodAnchor) * 0.28f)
+        return normalizeHue(rawHue + shortestArc(rawHue, hourAnchor) * 0.35f)
     }
 
-    private fun resolveSecondaryHue(
-        primaryHue: Float,
-        artworkHues: List<Float>,
+    private fun resolveFilmLook(
+        artworkColor: ArtworkColor?,
+        peakHour: Int?,
+        seedHash: Long,
         secondaryHash: Long,
-    ): Float {
-        val secondDistinct = artworkHues.drop(1).firstOrNull { candidate ->
-            abs(shortestArc(primaryHue, candidate)) >= 24f
+    ): RecapFilmLook {
+        if (artworkColor == null && peakHour == null) {
+            val entries = RecapFilmLook.entries
+            return entries[positiveMod(seedHash ushr 12, entries.size)]
         }
-        if (secondDistinct != null) {
-            return normalizeHue(secondDistinct)
-        }
-        val direction = if ((secondaryHash and 1L) == 0L) 1f else -1f
-        val splitDegrees = 48f + unitFloat(secondaryHash, shift = 8) * 102f
-        return normalizeHue(primaryHue + direction * splitDegrees)
-    }
 
-    private fun buildSlideHueOffsets(hash: Long): List<Float> {
-        val baseSteps = floatArrayOf(0f, 36f, 82f, 134f, 192f, 248f, 308f)
-        val direction = if ((hash and 1L) == 0L) 1f else -1f
-        return List(baseSteps.size) { index ->
-            if (index == 0) {
-                0f
-            } else {
-                val jitter = (unitFloat(hash, shift = (index * 7) % 48) - 0.5f) * 16f
-                normalizeHue(direction * (baseSteps[index] + jitter))
+        val candidates = mutableListOf<RecapFilmLook>()
+
+        when {
+            artworkColor?.isMonochrome == true -> {
+                candidates += RecapFilmLook.EDITORIAL_MONO
+                candidates += RecapFilmLook.NOIR_SPOTLIGHT
+                candidates += RecapFilmLook.EDITORIAL_MONO
+            }
+            artworkColor != null -> {
+                val hue = artworkColor.hue
+                val isWarm = hue < 58f || hue >= 332f
+                val isCool = hue in 175f..280f
+                when {
+                    isWarm -> {
+                        candidates += RecapFilmLook.DARKROOM_WARM
+                        candidates += RecapFilmLook.NOIR_SPOTLIGHT
+                        candidates += RecapFilmLook.VELVET_BLOOM
+                    }
+                    isCool -> {
+                        candidates += RecapFilmLook.MIDNIGHT_TINT
+                        candidates += RecapFilmLook.VELVET_BLOOM
+                        candidates += RecapFilmLook.EDITORIAL_MONO
+                    }
+                    else -> {
+                        candidates += RecapFilmLook.VELVET_BLOOM
+                        candidates += RecapFilmLook.NOIR_SPOTLIGHT
+                        candidates += RecapFilmLook.EDITORIAL_MONO
+                    }
+                }
+                if (artworkColor.saturation >= 0.55f) {
+                    candidates += RecapFilmLook.VELVET_BLOOM
+                }
             }
         }
+
+        when (peakHour ?: -1) {
+            in 0..4, 22, 23 -> {
+                candidates += RecapFilmLook.MIDNIGHT_TINT
+                candidates += RecapFilmLook.NOIR_SPOTLIGHT
+            }
+            in 5..8, in 17..20 -> {
+                candidates += RecapFilmLook.DARKROOM_WARM
+                candidates += RecapFilmLook.VELVET_BLOOM
+            }
+            in 9..16 -> {
+                candidates += RecapFilmLook.NOIR_SPOTLIGHT
+                candidates += RecapFilmLook.EDITORIAL_MONO
+            }
+        }
+
+        val pool: List<RecapFilmLook> = if (candidates.isEmpty()) RecapFilmLook.entries else candidates
+        val index = positiveMod((seedHash ushr 12) xor (secondaryHash ushr 20), pool.size)
+        return pool[index]
+    }
+
+    private fun buildPalette(
+        filmLook: RecapFilmLook,
+        primaryHue: Float,
+        artworkIsMonochrome: Boolean,
+    ): RecapColorPalette = when (filmLook) {
+        RecapFilmLook.NOIR_SPOTLIGHT -> {
+            val floorInt = OLED_FLOOR_ARGB.toInt()
+            val tintInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.28f, 0.13f))
+            val glowInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.46f, 0.24f))
+            val accentInt = ensureColorContrast(DEJA_RUBY_ARGB.toInt(), floorInt)
+            RecapColorPalette(
+                backdropFloorArgb = floorInt.toArgbLong(),
+                dominantTintArgb = tintInt.toArgbLong(),
+                ambientGlowArgb = glowInt.toArgbLong(),
+                accentArgb = accentInt.toArgbLong(),
+                primaryInkArgb = PRIMARY_INK_ARGB,
+                secondaryInkArgb = SECONDARY_INK_ARGB,
+                surfaceArgb = 0xFF0F0F12L,
+                hairlineArgb = HAIRLINE_ARGB,
+            )
+        }
+
+        RecapFilmLook.DARKROOM_WARM -> {
+            // Restrained copper/amber darkroom grade gently shifted toward user artwork.
+            val warmHue = normalizeHue(28f + shortestArc(28f, primaryHue).coerceIn(-12f, 14f))
+            val floorInt = ColorUtils.HSLToColor(floatArrayOf(warmHue, 0.24f, 0.028f))
+            val tintInt = ColorUtils.HSLToColor(floatArrayOf(warmHue, 0.46f, 0.16f))
+            val glowInt = ColorUtils.HSLToColor(floatArrayOf(normalizeHue(warmHue + 6f), 0.56f, 0.27f))
+            val accentInt = ensureContrast(
+                hue = normalizeHue(warmHue + 8f),
+                saturation = 0.78f,
+                initialLightness = 0.68f,
+                backgroundRgb = floorInt,
+            )
+            val surfaceInt = ColorUtils.HSLToColor(floatArrayOf(warmHue, 0.16f, 0.075f))
+            RecapColorPalette(
+                backdropFloorArgb = floorInt.toArgbLong(),
+                dominantTintArgb = tintInt.toArgbLong(),
+                ambientGlowArgb = glowInt.toArgbLong(),
+                accentArgb = accentInt.toArgbLong(),
+                primaryInkArgb = PRIMARY_INK_ARGB,
+                secondaryInkArgb = SECONDARY_INK_ARGB,
+                surfaceArgb = surfaceInt.toArgbLong(),
+                hairlineArgb = HAIRLINE_ARGB,
+            )
+        }
+
+        RecapFilmLook.VELVET_BLOOM -> {
+            val floorInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.30f, 0.030f))
+            val tintInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.54f, 0.19f))
+            val glowInt = ColorUtils.HSLToColor(floatArrayOf(normalizeHue(primaryHue + 10f), 0.60f, 0.30f))
+            val accentInt = ensureContrast(
+                hue = primaryHue,
+                saturation = 0.76f,
+                initialLightness = 0.70f,
+                backgroundRgb = floorInt,
+            )
+            val surfaceInt = ColorUtils.HSLToColor(floatArrayOf(primaryHue, 0.22f, 0.080f))
+            RecapColorPalette(
+                backdropFloorArgb = floorInt.toArgbLong(),
+                dominantTintArgb = tintInt.toArgbLong(),
+                ambientGlowArgb = glowInt.toArgbLong(),
+                accentArgb = accentInt.toArgbLong(),
+                primaryInkArgb = PRIMARY_INK_ARGB,
+                secondaryInkArgb = SECONDARY_INK_ARGB,
+                surfaceArgb = surfaceInt.toArgbLong(),
+                hairlineArgb = HAIRLINE_ARGB,
+            )
+        }
+
+        RecapFilmLook.EDITORIAL_MONO -> {
+            val floorInt = OLED_FLOOR_ARGB.toInt()
+            val accentInt = if (artworkIsMonochrome) {
+                ensureColorContrast(DEJA_RUBY_ARGB.toInt(), floorInt)
+            } else {
+                ensureContrast(
+                    hue = primaryHue,
+                    saturation = 0.84f,
+                    initialLightness = 0.64f,
+                    backgroundRgb = floorInt,
+                )
+            }
+            RecapColorPalette(
+                backdropFloorArgb = floorInt.toArgbLong(),
+                dominantTintArgb = 0xFF16161AL,
+                ambientGlowArgb = 0xFF28282EL,
+                accentArgb = accentInt.toArgbLong(),
+                primaryInkArgb = PRIMARY_INK_ARGB,
+                secondaryInkArgb = SECONDARY_INK_ARGB,
+                surfaceArgb = 0xFF101013L,
+                hairlineArgb = HAIRLINE_ARGB,
+            )
+        }
+
+        RecapFilmLook.MIDNIGHT_TINT -> {
+            val coolHue = normalizeHue(220f + shortestArc(220f, primaryHue).coerceIn(-20f, 22f))
+            val floorInt = ColorUtils.HSLToColor(floatArrayOf(coolHue, 0.32f, 0.030f))
+            val tintInt = ColorUtils.HSLToColor(floatArrayOf(coolHue, 0.48f, 0.17f))
+            val glowInt = ColorUtils.HSLToColor(floatArrayOf(normalizeHue(coolHue - 8f), 0.56f, 0.28f))
+            val accentInt = ensureContrast(
+                hue = normalizeHue(coolHue - 10f),
+                saturation = 0.78f,
+                initialLightness = 0.70f,
+                backgroundRgb = floorInt,
+            )
+            val surfaceInt = ColorUtils.HSLToColor(floatArrayOf(coolHue, 0.20f, 0.080f))
+            RecapColorPalette(
+                backdropFloorArgb = floorInt.toArgbLong(),
+                dominantTintArgb = tintInt.toArgbLong(),
+                ambientGlowArgb = glowInt.toArgbLong(),
+                accentArgb = accentInt.toArgbLong(),
+                primaryInkArgb = PRIMARY_INK_ARGB,
+                secondaryInkArgb = SECONDARY_INK_ARGB,
+                surfaceArgb = surfaceInt.toArgbLong(),
+                hairlineArgb = HAIRLINE_ARGB,
+            )
+        }
+    }
+
+    private fun ensureColorContrast(colorInt: Int, backgroundRgb: Int): Int {
+        if (ColorUtils.calculateContrast(colorInt, backgroundRgb) >= MIN_ACCENT_CONTRAST) {
+            return colorInt
+        }
+        val hsl = FloatArray(3)
+        ColorUtils.colorToHSL(colorInt, hsl)
+        return ensureContrast(
+            hue = hsl[0],
+            saturation = hsl[1],
+            initialLightness = hsl[2],
+            backgroundRgb = backgroundRgb,
+        )
     }
 
     private fun ensureContrast(
@@ -249,72 +391,18 @@ object RecapStyleGenerator {
         initialLightness: Float,
         backgroundRgb: Int,
     ): Int {
-        var lightness = initialLightness.coerceIn(0.58f, 0.88f)
-        var color = ColorUtils.HSLToColor(floatArrayOf(hue, saturation, lightness))
+        var lightness = initialLightness.coerceIn(0.56f, 0.88f)
+        var sat = saturation.coerceIn(0.45f, 0.88f)
+        var color = ColorUtils.HSLToColor(floatArrayOf(normalizeHue(hue), sat, lightness))
         var attempts = 0
-        while (ColorUtils.calculateContrast(color, backgroundRgb) < MIN_ACCENT_CONTRAST && attempts < 6) {
+        while (ColorUtils.calculateContrast(color, backgroundRgb) < MIN_ACCENT_CONTRAST && attempts < 7) {
             lightness = (lightness + 0.045f).coerceAtMost(0.92f)
-            color = ColorUtils.HSLToColor(floatArrayOf(hue, (saturation * 0.96f).coerceAtLeast(0.55f), lightness))
+            sat = (sat * 0.96f).coerceAtLeast(0.52f)
+            color = ColorUtils.HSLToColor(floatArrayOf(normalizeHue(hue), sat, lightness))
             attempts++
         }
         return color
     }
-
-    private fun describeStyle(
-        primaryHue: Float,
-        motif: RecapVisualMotif,
-        peakHour: Int?,
-        variantBits: Long,
-    ): Pair<String, String> {
-        val hueAdjectives = when {
-            primaryHue < 22f || primaryHue >= 342f -> listOf("Crimson", "Scarlet", "Velvet")
-            primaryHue < 52f -> listOf("Solar", "Amber", "Gilded")
-            primaryHue < 86f -> listOf("Citrine", "Sunlit", "Ochre")
-            primaryHue < 156f -> listOf("Emerald", "Verdant", "Jade")
-            primaryHue < 204f -> listOf("Cyan", "Glacier", "Tidal")
-            primaryHue < 252f -> listOf("Cobalt", "Sapphire", "Midnight")
-            primaryHue < 296f -> listOf("Ultraviolet", "Iris", "Amethyst")
-            else -> listOf("Magenta", "Rose", "Fuchsia")
-        }
-        val adj = hueAdjectives[positiveMod(variantBits, hueAdjectives.size)]
-        val motifNoun = when (motif) {
-            RecapVisualMotif.VINYL_GROOVES -> "Vinyl"
-            RecapVisualMotif.PRISM_WAVES -> "Prism"
-            RecapVisualMotif.STARDUST_GRID -> "Stardust"
-            RecapVisualMotif.AURORA_RIBBON -> "Aurora"
-            RecapVisualMotif.HALFTONE_PULSE -> "Pulse"
-            RecapVisualMotif.LIQUID_GLASS -> "Glass"
-        }
-        val name = "$adj $motifNoun"
-
-        val tempoNote = when (peakHour ?: -1) {
-            in 0..4, 22, 23 -> "tuned for after-hours depth"
-            in 5..8 -> "lit with first-light clarity"
-            in 17..20 -> "washed in twilight warmth"
-            else -> "shaped by your signature sleeves"
-        }
-        val motifNote = when (motif) {
-            RecapVisualMotif.VINYL_GROOVES -> "Analog ridges and deep studio color"
-            RecapVisualMotif.PRISM_WAVES -> "Refracted harmonics across layered light"
-            RecapVisualMotif.STARDUST_GRID -> "Celestial geometry over nocturnal glow"
-            RecapVisualMotif.AURORA_RIBBON -> "Flowing ribbons of spectral atmosphere"
-            RecapVisualMotif.HALFTONE_PULSE -> "Rhythmic print texture with high-contrast sheen"
-            RecapVisualMotif.LIQUID_GLASS -> "Fluid specular reflections and frosted sheen"
-        }
-        return name to "$motifNote, $tempoNote."
-    }
-
-    private fun hslToOpaqueArgb(hue: Float, saturation: Float, lightness: Float): Long =
-        ColorUtils.HSLToColor(
-            floatArrayOf(
-                normalizeHue(hue),
-                saturation.coerceIn(0f, 1f),
-                lightness.coerceIn(0f, 1f),
-            ),
-        ).toArgbLong()
-
-    private fun withAlpha(rgb: Int, alpha: Int): Long =
-        ColorUtils.setAlphaComponent(rgb, alpha.coerceIn(0, 255)).toArgbLong()
 
     private fun Int.toArgbLong(): Long = this.toLong() and 0xFFFFFFFFL
 

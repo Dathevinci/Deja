@@ -7,10 +7,11 @@ import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.LinearGradient
 import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
@@ -27,8 +28,7 @@ import com.music.bitchord.R
 import com.music.bitchord.data.model.CARD_ART_PX
 import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.recap.RecapData
-import com.music.bitchord.data.recap.RecapTypographyFlair
-import com.music.bitchord.data.recap.RecapVisualMotif
+import com.music.bitchord.data.recap.RecapFilmLook
 import com.music.bitchord.data.recap.RecapVisualStyle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -37,27 +37,26 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
 import java.util.Locale
-import kotlin.math.PI
-import kotlin.math.sin
-import kotlin.math.sqrt
 
 private const val POSTER_W = 1080
 private const val POSTER_H = 1920
-private const val MARGIN = 72f
+private const val MARGIN = 80f
 private const val CONTENT_W = POSTER_W - MARGIN * 2f
 private const val SHARE_FOLDER = "shared"
-private const val SHARE_FILENAME = "deja-echoes-2026.png"
+private const val SHARE_FILENAME = "deja-peak-2026.png"
 
 /**
- * Renders the user's personalized Deja Echoes 2026 summary poster card to a
- * 1080×1920 PNG-ready [Bitmap] using their unique [RecapVisualStyle].
+ * Renders the listener's 2026 "That's peak" editorial share poster as a crisp
+ * 1080×1920 PNG-ready [Bitmap] matching the cinema darkroom story aesthetic.
  */
 suspend fun renderRecapPoster(
     context: Context,
     recap: RecapData,
 ): Bitmap = coroutineScope {
     val songUrls = recap.topSongs.take(5).mapNotNull { it.song.thumbnailUrl }
-    val heroUrl = recap.topArtist?.artworkUrl ?: recap.topSong?.song?.thumbnailUrl
+    val heroUrl = recap.topArtist?.artworkUrl
+        ?: recap.topSong?.song?.thumbnailUrl
+        ?: recap.heroArtworkUrls.firstOrNull()
     val allUrls = (listOfNotNull(heroUrl) + songUrls).distinct()
 
     val loadedBitmaps: Map<String, Bitmap?> = allUrls
@@ -69,167 +68,144 @@ suspend fun renderRecapPoster(
     withContext(Dispatchers.Default) {
         val bitmap = Bitmap.createBitmap(POSTER_W, POSTER_H, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
-        val fonts = PosterFonts(context, recap.visualStyle.typographyFlair)
+        val fonts = PosterFonts(context)
+        val visualStyle = recap.visualStyle
+        val palette = visualStyle.palette
 
-        drawPosterBackdrop(canvas, recap.visualStyle)
-        drawPosterMotif(canvas, recap.visualStyle)
-        drawPosterScrim(canvas, recap.visualStyle)
+        val accent = palette.accentArgb.toInt()
+        val primaryInk = palette.primaryInkArgb.toInt()
+        val secondaryInk = palette.secondaryInkArgb.toInt()
+        val surface = palette.surfaceArgb.toInt()
+        val hairline = palette.hairlineArgb.toInt()
 
-        val accent = recap.visualStyle.palette.accentArgb.toInt()
-        val secondary = recap.visualStyle.palette.secondaryAccentArgb.toInt()
-        val borderGlow = recap.visualStyle.palette.borderGlowArgb.toInt()
-        val glassTint = recap.visualStyle.palette.surfaceGlassArgb.toInt()
-
-        // ── Top editorial header ─────────────────────────────────────────────
-        var y = 114f
-        val eyebrowPaint = fonts.label(28f, withAlpha(accent, 0.95f)).apply {
-            letterSpacing = 0.14f
-        }
-        canvas.drawText(
-            "${recap.brandTitle.uppercase(Locale.ROOT)} · ${recap.year}",
-            MARGIN,
-            y,
-            eyebrowPaint,
-        )
-
-        val stampPaint = fonts.mono(24f, withAlpha(Color.WHITE, 0.68f)).apply {
-            textAlign = Paint.Align.RIGHT
-        }
-        canvas.drawText(recap.visualStyle.signatureCode, POSTER_W - MARGIN, y, stampPaint)
-
-        y += 58f
-        val holderPaint = fonts.heading(56f, Color.WHITE)
-        val headerTitle = if (recap.listenerName.isNotBlank()) {
-            "${recap.listenerName}'s ${recap.year}"
-        } else {
-            context.getString(R.string.echoes_poster_default_title, recap.year)
-        }
-        canvas.drawText(ellipsizeText(headerTitle, holderPaint, CONTENT_W), MARGIN, y, holderPaint)
-
-        y += 38f
-        val subtitlePaint = fonts.body(30f, withAlpha(Color.WHITE, 0.72f))
-        canvas.drawText(
-            ellipsizeText("${recap.visualStyle.styleName} · ${recap.persona.title}", subtitlePaint, CONTENT_W),
-            MARGIN,
-            y,
-            subtitlePaint,
-        )
-
-        // ── Hero card: Top Artist + Listening Volume ─────────────────────────
-        y += 44f
-        val heroHeight = 356f
-        val heroRect = RectF(MARGIN, y, POSTER_W - MARGIN, y + heroHeight)
-        drawGlassPanel(canvas, heroRect, 40f, glassTint, borderGlow)
-
-        val artSize = 264f
-        val artX = heroRect.left + 44f
-        val artY = heroRect.top + (heroHeight - artSize) / 2f
         val heroArt = heroUrl?.let { loadedBitmaps[it] }
-        drawRoundedArtwork(
+
+        drawCinemaBackdrop(canvas, heroArt, visualStyle)
+
+        // ── Masthead ─────────────────────────────────────────────────────────
+        val yearPaint = fonts.label(28f, accent).apply {
+            letterSpacing = 0.24f
+        }
+        canvas.drawText(recap.year.toString(), MARGIN, 140f, yearPaint)
+
+        val mastheadPaint = fonts.heading(104f, primaryInk).apply {
+            letterSpacing = -0.03f
+        }
+        canvas.drawText(context.getString(R.string.peak_brand_headline), MARGIN, 248f, mastheadPaint)
+
+        val subtitleText = recap.listenerName.trim().ifBlank {
+            context.getString(R.string.peak_year_in_music)
+        }
+        val subtitlePaint = fonts.body(32f, secondaryInk)
+        canvas.drawText(ellipsizeText(subtitleText, subtitlePaint, CONTENT_W), MARGIN, 306f, subtitlePaint)
+
+        drawHairline(canvas, 358f, hairline)
+
+        // ── Hero Block: Framed Artwork + Top Artist + Listening Time ────────
+        val heroTop = 404f
+        val artSize = 264f
+        drawFramedArtwork(
             canvas = canvas,
             bitmap = heroArt,
             fallbackLabel = recap.topArtist?.name ?: recap.topSong?.song?.title ?: "26",
-            left = artX,
-            top = artY,
+            left = MARGIN,
+            top = heroTop,
             size = artSize,
-            cornerRadius = 36f,
-            accentColor = accent,
-            secondaryColor = secondary,
+            cornerRadius = 24f,
+            surfaceColor = surface,
             fonts = fonts,
+            withShadow = true,
         )
 
-        val textLeft = artX + artSize + 38f
-        val textMaxW = heroRect.right - 40f - textLeft
-        var infoY = artY + 42f
+        val textLeft = MARGIN + artSize + 44f
+        val textMaxW = POSTER_W - MARGIN - textLeft
+        var infoY = heroTop + 44f
 
-        val heroTagPaint = fonts.label(24f, withAlpha(accent, 0.92f)).apply { letterSpacing = 0.12f }
-        val topEntityLabel = when {
-            recap.topArtist != null -> context.getString(R.string.echoes_top_artist_kicker).uppercase(Locale.ROOT)
-            recap.topSong != null -> context.getString(R.string.echoes_top_song_kicker).uppercase(Locale.ROOT)
-            else -> context.getString(R.string.echoes_edition_label).uppercase(Locale.ROOT)
-        }
-        canvas.drawText(topEntityLabel, textLeft, infoY, heroTagPaint)
+        val heroKickerPaint = fonts.label(24f, accent).apply { letterSpacing = 0.16f }
+        val topLabel = context.getString(
+            if (recap.topArtist != null) R.string.peak_poster_top_artist else R.string.peak_poster_top_song,
+        ).uppercase(Locale.ROOT)
+        canvas.drawText(topLabel, textLeft, infoY, heroKickerPaint)
 
-        infoY += 62f
-        val heroValuePaint = fonts.heading(52f, Color.WHITE)
-        val heroPrimaryName = recap.topArtist?.name
+        infoY += 66f
+        val heroNamePaint = fonts.heading(54f, primaryInk)
+        val heroName = recap.topArtist?.name
             ?: recap.topSong?.song?.title
             ?: recap.persona.title
-        canvas.drawText(ellipsizeText(heroPrimaryName, heroValuePaint, textMaxW), textLeft, infoY, heroValuePaint)
+        canvas.drawText(ellipsizeText(heroName, heroNamePaint, textMaxW), textLeft, infoY, heroNamePaint)
 
-        infoY += 56f
-        val metricValuePaint = fonts.heading(42f, withAlpha(Color.WHITE, 0.96f))
-        val metricSubPaint = fonts.body(26f, withAlpha(Color.WHITE, 0.68f))
-        if (recap.isStarterEdition || recap.totalMinutes <= 0L) {
+        infoY += 64f
+        val metricPaint = fonts.bodyBold(40f, primaryInk)
+        val subStatPaint = fonts.body(28f, secondaryInk)
+        if (!recap.isStarterEdition && recap.totalMinutes > 0L) {
+            val minutesLabel = "${formatCompactNumber(recap.totalMinutes)} min"
+            canvas.drawText(ellipsizeText(minutesLabel, metricPaint, textMaxW), textLeft, infoY, metricPaint)
+            infoY += 42f
+            val statParts = mutableListOf<String>()
+            if (recap.distinctSongs > 0) {
+                statParts += context.getString(R.string.peak_stat_songs_count, formatCompactNumber(recap.distinctSongs.toLong()))
+            }
+            if (recap.distinctArtists > 0) {
+                statParts += context.getString(R.string.peak_stat_artists_count, formatCompactNumber(recap.distinctArtists.toLong()))
+            }
+            val statLine = statParts.joinToString(" · ").ifBlank { recap.persona.title }
+            canvas.drawText(ellipsizeText(statLine, subStatPaint, textMaxW), textLeft, infoY, subStatPaint)
+        } else {
             val countText = if (recap.totalPlays > 0) {
                 formatPlaysLabel(recap.totalPlays)
             } else {
-                context.getString(R.string.echoes_starter_ready_stat)
+                recap.persona.title
             }
-            canvas.drawText(ellipsizeText(countText, metricValuePaint, textMaxW), textLeft, infoY, metricValuePaint)
-            infoY += 40f
+            canvas.drawText(ellipsizeText(countText, metricPaint, textMaxW), textLeft, infoY, metricPaint)
+            infoY += 42f
             canvas.drawText(
-                ellipsizeText(recap.timeOfDayVibe.title, metricSubPaint, textMaxW),
+                ellipsizeText(recap.timeOfDayVibe.title, subStatPaint, textMaxW),
                 textLeft,
                 infoY,
-                metricSubPaint,
+                subStatPaint,
             )
-        } else {
-            val minText = "${formatCompactNumber(recap.totalMinutes)} min"
-            canvas.drawText(ellipsizeText(minText, metricValuePaint, textMaxW), textLeft, infoY, metricValuePaint)
-            infoY += 40f
-            val subStats = buildString {
-                if (recap.totalPlays > 0) append(formatPlaysLabel(recap.totalPlays))
-                if (recap.activeDays > 0) {
-                    if (isNotEmpty()) append(" · ")
-                    append("${recap.activeDays} days")
-                }
-            }.ifBlank { recap.timeOfDayVibe.title }
-            canvas.drawText(ellipsizeText(subStats, metricSubPaint, textMaxW), textLeft, infoY, metricSubPaint)
         }
 
-        // ── Top 5 Songs Editorial Panel ──────────────────────────────────────
-        y = heroRect.bottom + 34f
+        drawHairline(canvas, 722f, hairline)
+
+        // ── Editorial Top 5 Songs List ───────────────────────────────────────
+        val sectionKickerPaint = fonts.label(24f, secondaryInk).apply { letterSpacing = 0.18f }
+        canvas.drawText(
+            context.getString(R.string.peak_top_songs_kicker).uppercase(Locale.ROOT),
+            MARGIN,
+            786f,
+            sectionKickerPaint,
+        )
+
         val songs = recap.topSongs.take(5)
-        val songsPanelHeight = 760f
-        val songsRect = RectF(MARGIN, y, POSTER_W - MARGIN, y + songsPanelHeight)
-        drawGlassPanel(canvas, songsRect, 40f, glassTint, borderGlow)
-
-        val sectionPaint = fonts.label(26f, withAlpha(Color.WHITE, 0.72f)).apply { letterSpacing = 0.14f }
-        val songsHeader = if (songs.isNotEmpty()) {
-            context.getString(R.string.echoes_top_songs_heading).uppercase(Locale.ROOT)
-        } else {
-            context.getString(R.string.echoes_soundtrack_heading).uppercase(Locale.ROOT)
-        }
-        canvas.drawText(songsHeader, songsRect.left + 44f, songsRect.top + 66f, sectionPaint)
-
         if (songs.isNotEmpty()) {
-            var rowY = songsRect.top + 112f
-            val rowSpacing = 124f
+            var rowY = 832f
+            val rowSpacing = 156f
             val thumbSize = 96f
-            val rankPaint = fonts.mono(30f, withAlpha(accent, 0.90f))
-            val titlePaint = fonts.bodyBold(36f, Color.WHITE)
-            val artistPaint = fonts.body(28f, withAlpha(Color.WHITE, 0.68f))
-            val playsPaint = fonts.mono(25f, withAlpha(Color.WHITE, 0.56f)).apply {
+            val titlePaint = fonts.bodyBold(36f, primaryInk)
+            val artistPaint = fonts.body(28f, secondaryInk)
+            val metricRightPaint = fonts.body(26f, withAlpha(primaryInk, 0.44f)).apply {
                 textAlign = Paint.Align.RIGHT
             }
 
             songs.forEachIndexed { idx, stat ->
+                val rankColor = if (idx == 0) accent else withAlpha(primaryInk, 0.42f)
+                val rankPaint = fonts.bodyBold(30f, rankColor)
                 val rankStr = String.format(Locale.ROOT, "%02d", idx + 1)
-                canvas.drawText(rankStr, songsRect.left + 44f, rowY + 60f, rankPaint)
+                canvas.drawText(rankStr, MARGIN, rowY + 60f, rankPaint)
 
-                val thumbX = songsRect.left + 110f
-                drawRoundedArtwork(
+                val thumbX = MARGIN + 68f
+                drawFramedArtwork(
                     canvas = canvas,
                     bitmap = stat.song.thumbnailUrl?.let { loadedBitmaps[it] },
                     fallbackLabel = stat.song.title,
                     left = thumbX,
                     top = rowY,
                     size = thumbSize,
-                    cornerRadius = 20f,
-                    accentColor = accent,
-                    secondaryColor = secondary,
+                    cornerRadius = 14f,
+                    surfaceColor = surface,
                     fonts = fonts,
+                    withShadow = false,
                 )
 
                 val rightStat = when {
@@ -237,9 +213,9 @@ suspend fun renderRecapPoster(
                     stat.minutes > 0L -> "${stat.minutes}m"
                     else -> ""
                 }
-                val rightStatW = if (rightStat.isNotEmpty()) playsPaint.measureText(rightStat) + 24f else 0f
-                val songTextX = thumbX + thumbSize + 28f
-                val songMaxW = (songsRect.right - 44f - rightStatW - songTextX).coerceAtLeast(160f)
+                val rightStatW = if (rightStat.isNotEmpty()) metricRightPaint.measureText(rightStat) + 28f else 0f
+                val songTextX = thumbX + thumbSize + 30f
+                val songMaxW = (POSTER_W - MARGIN - rightStatW - songTextX).coerceAtLeast(160f)
 
                 canvas.drawText(
                     ellipsizeText(stat.song.title, titlePaint, songMaxW),
@@ -250,122 +226,68 @@ suspend fun renderRecapPoster(
                 canvas.drawText(
                     ellipsizeText(stat.song.artist, artistPaint, songMaxW),
                     songTextX,
-                    rowY + 80f,
+                    rowY + 82f,
                     artistPaint,
                 )
                 if (rightStat.isNotEmpty()) {
-                    canvas.drawText(rightStat, songsRect.right - 44f, rowY + 58f, playsPaint)
+                    canvas.drawText(rightStat, POSTER_W - MARGIN, rowY + 58f, metricRightPaint)
+                }
+
+                if (idx < songs.lastIndex) {
+                    drawHairline(canvas, rowY + thumbSize + 30f, withAlpha(Color.WHITE, 0.11f))
                 }
                 rowY += rowSpacing
             }
         } else {
-            val emptyTitle = fonts.heading(42f, Color.WHITE)
-            val emptySub = fonts.body(30f, withAlpha(Color.WHITE, 0.72f))
+            val emptyPaint = fonts.body(36f, secondaryInk)
             canvas.drawText(
-                context.getString(R.string.echoes_starter_poster_line1),
-                songsRect.left + 44f,
-                songsRect.top + 310f,
-                emptyTitle,
-            )
-            canvas.drawText(
-                context.getString(R.string.echoes_starter_poster_line2),
-                songsRect.left + 44f,
-                songsRect.top + 372f,
-                emptySub,
+                context.getString(R.string.peak_poster_starter_line, recap.year),
+                MARGIN,
+                960f,
+                emptyPaint,
             )
         }
 
-        // ── Bottom Aura & Archetype Strip ────────────────────────────────────
-        y = songsRect.bottom + 34f
-        val auraHeight = 270f
-        val auraRect = RectF(MARGIN, y, POSTER_W - MARGIN, y + auraHeight)
-        drawGlassPanel(canvas, auraRect, 40f, glassTint, borderGlow)
+        // ── Bottom Editorial Signature ───────────────────────────────────────
+        drawHairline(canvas, 1700f, hairline)
 
-        val colW = (auraRect.width() - 88f - 32f) / 2f
-        val leftColX = auraRect.left + 44f
-        val rightColX = leftColX + colW + 32f
-        val colLabelPaint = fonts.label(22f, withAlpha(accent, 0.90f)).apply { letterSpacing = 0.12f }
-        val colValPaint = fonts.heading(36f, Color.WHITE)
-        val colSubPaint = fonts.body(25f, withAlpha(Color.WHITE, 0.68f))
-
+        val personaPaint = fonts.bodyBold(34f, primaryInk)
         canvas.drawText(
-            context.getString(R.string.echoes_persona_kicker).uppercase(Locale.ROOT),
-            leftColX,
-            auraRect.top + 66f,
-            colLabelPaint,
-        )
-        canvas.drawText(
-            ellipsizeText(recap.persona.title, colValPaint, colW),
-            leftColX,
-            auraRect.top + 118f,
-            colValPaint,
-        )
-        val tagsLine = recap.persona.traitTags.take(3).joinToString(" · ")
-        canvas.drawText(
-            ellipsizeText(tagsLine, colSubPaint, colW),
-            leftColX,
-            auraRect.top + 162f,
-            colSubPaint,
+            ellipsizeText(recap.persona.title, personaPaint, CONTENT_W * 0.65f),
+            MARGIN,
+            1778f,
+            personaPaint,
         )
 
-        canvas.drawText(
-            context.getString(R.string.echoes_time_vibe_kicker).uppercase(Locale.ROOT),
-            rightColX,
-            auraRect.top + 66f,
-            colLabelPaint,
-        )
-        canvas.drawText(
-            ellipsizeText(recap.timeOfDayVibe.title, colValPaint, colW),
-            rightColX,
-            auraRect.top + 118f,
-            colValPaint,
-        )
-        canvas.drawText(
-            ellipsizeText(recap.timeOfDayVibe.hourLabel, colSubPaint, colW),
-            rightColX,
-            auraRect.top + 162f,
-            colSubPaint,
-        )
-
-        // Swatch dots + Style signature inside bottom of aura panel
-        val swatchY = auraRect.bottom - 52f
-        var dotX = leftColX + 14f
-        recap.visualStyle.palette.meshColorsArgb.take(4).forEach { argb ->
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = argb.toInt() }
-            val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = withAlpha(Color.WHITE, 0.55f)
-                style = Paint.Style.STROKE
-                strokeWidth = 2.5f
-            }
-            canvas.drawCircle(dotX, swatchY, 13f, dotPaint)
-            canvas.drawCircle(dotX, swatchY, 13f, ringPaint)
-            dotX += 36f
+        val vibeLine = if (recap.timeOfDayVibe.peakHour != null) {
+            "${recap.timeOfDayVibe.title} · ${recap.timeOfDayVibe.hourLabel}"
+        } else {
+            visualStyle.filmLook.label
         }
-        val styleFooterPaint = fonts.mono(23f, withAlpha(Color.WHITE, 0.72f))
+        val vibePaint = fonts.body(26f, secondaryInk)
         canvas.drawText(
-            ellipsizeText("${recap.visualStyle.styleName} · ${recap.visualStyle.motif.displayLabel()}", styleFooterPaint, auraRect.right - dotX - 44f),
-            dotX + 12f,
-            swatchY + 8f,
-            styleFooterPaint,
+            ellipsizeText(vibeLine, vibePaint, CONTENT_W * 0.65f),
+            MARGIN,
+            1820f,
+            vibePaint,
         )
 
-        // ── Poster Footer ────────────────────────────────────────────────────
-        val footerY = POSTER_H - 76f
-        val footerLeftPaint = fonts.bodyBold(28f, withAlpha(Color.WHITE, 0.86f))
-        canvas.drawText("${recap.brandTitle} ${recap.year}", MARGIN, footerY, footerLeftPaint)
-
-        val footerRightPaint = fonts.body(24f, withAlpha(Color.WHITE, 0.58f)).apply {
+        val brandPaint = fonts.bodyBold(40f, withAlpha(primaryInk, 0.88f)).apply {
             textAlign = Paint.Align.RIGHT
+            letterSpacing = -0.02f
         }
-        canvas.drawText(recap.sourceBadgeLabel, POSTER_W - MARGIN, footerY, footerRightPaint)
+        val brandBaseline = 1806f
+        canvas.drawText("deja", POSTER_W - MARGIN, brandBaseline, brandPaint)
+        val wordWidth = brandPaint.measureText("deja")
+        drawDejaLogo(canvas, context, POSTER_W - MARGIN - wordWidth - 16f, brandBaseline)
 
         bitmap
     }
 }
 
 /**
- * Renders the Deja Echoes 2026 poster card, writes it to `cache/shared/deja-echoes-2026.png`,
- * and launches Android's native share chooser via the app's `FileProvider`.
+ * Renders the 2026 "That's peak" poster card, writes it to `cache/shared/deja-peak-2026.png`,
+ * and opens Android's native share chooser through the app's `FileProvider`.
  */
 suspend fun shareRecapPoster(
     context: Context,
@@ -373,13 +295,8 @@ suspend fun shareRecapPoster(
 ): Boolean {
     val bitmap = runCatching { renderRecapPoster(context, recap) }.getOrNull() ?: return false
     val uri = writePosterToShareCache(context, bitmap) ?: return false
-    val shareTitle = context.getString(R.string.echoes_share_chooser_title)
-    val shareText = context.getString(
-        R.string.echoes_share_caption,
-        recap.brandTitle,
-        recap.year,
-        recap.persona.title,
-    )
+    val shareTitle = context.getString(R.string.peak_share_chooser_title, recap.year)
+    val shareText = context.getString(R.string.peak_share_caption, recap.year)
     val sendIntent = Intent(Intent.ACTION_SEND).apply {
         type = "image/png"
         putExtra(Intent.EXTRA_STREAM, uri)
@@ -414,7 +331,7 @@ private suspend fun loadPosterBitmap(context: Context, url: String): Bitmap? =
     runCatching {
         val request = ImageRequest.Builder(context)
             .data(url)
-            .size(480)
+            .size(512)
             .allowHardware(false)
             .build()
         (SingletonImageLoader.get(context).execute(request) as? SuccessResult)
@@ -422,216 +339,189 @@ private suspend fun loadPosterBitmap(context: Context, url: String): Bitmap? =
             ?.toBitmap()
     }.getOrNull()
 
-// ── Canvas drawing helpers ──────────────────────────────────────────────────
+// ── Cinema Darkroom Canvas Helpers ──────────────────────────────────────────
 
-private fun drawPosterBackdrop(canvas: Canvas, style: RecapVisualStyle) {
-    val palette = style.palette
-    canvas.drawColor(palette.baseDarkArgb.toInt())
-    val mesh = palette.meshColorsArgb.ifEmpty {
-        listOf(0xFF4F2B9EL, 0xFFE25D7AL, 0xFF1E6E8CL, 0xFFFF9E6DL)
-    }
-    val anchors = listOf(
-        0.18f to 0.16f,
-        0.86f to 0.24f,
-        0.78f to 0.68f,
-        0.16f to 0.80f,
-    )
-    val radius = POSTER_H * 0.56f
-    mesh.take(4).forEachIndexed { idx, argb ->
-        val (ax, ay) = anchors[idx]
-        val cx = POSTER_W * ax
-        val cy = POSTER_H * ay
-        val colorInt = argb.toInt()
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = RadialGradient(
-                cx,
-                cy,
-                radius,
-                intArrayOf(withAlpha(colorInt, 0.85f), withAlpha(colorInt, 0f)),
-                floatArrayOf(0f, 1f),
-                Shader.TileMode.CLAMP,
-            )
-        }
-        canvas.drawCircle(cx, cy, radius, paint)
-    }
-}
+private fun drawCinemaBackdrop(
+    canvas: Canvas,
+    heroArtwork: Bitmap?,
+    visualStyle: RecapVisualStyle,
+) {
+    val palette = visualStyle.palette
+    val filmLook = visualStyle.filmLook
+    val floor = palette.backdropFloorArgb.toInt()
+    val tint = palette.dominantTintArgb.toInt()
+    val glow = palette.ambientGlowArgb.toInt()
 
-private fun drawPosterMotif(canvas: Canvas, visualStyle: RecapVisualStyle) {
-    val accent = visualStyle.palette.accentArgb.toInt()
-    val secondary = visualStyle.palette.secondaryAccentArgb.toInt()
-    val seed = visualStyle.seedHash
-    when (visualStyle.motif) {
-        RecapVisualMotif.VINYL_GROOVES -> {
-            val cx = POSTER_W * (0.28f + 0.44f * posterSeedUnit(seed, 1))
-            val cy = POSTER_H * (0.24f + 0.32f * posterSeedUnit(seed, 2))
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-            }
-            for (i in 1..20) {
-                val r = POSTER_H * (0.10f + 0.042f * i)
-                paint.strokeWidth = if (i % 4 == 0) 3.5f else 1.8f
-                paint.color = withAlpha(if (i % 3 == 0) accent else Color.WHITE, 0.10f)
-                canvas.drawCircle(cx, cy, r, paint)
-            }
-        }
-        RecapVisualMotif.PRISM_WAVES -> {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-            }
-            for (band in 0 until 6) {
-                val baseY = POSTER_H * (0.16f + band * 0.13f)
-                val path = Path()
-                for (s in 0..36) {
-                    val u = s / 36f
-                    val x = u * POSTER_W
-                    val y = baseY + 72f * sin(u * PI * 2.2 + band * 0.9).toFloat()
-                    if (s == 0) path.moveTo(x, y) else path.lineTo(x, y)
-                }
-                paint.strokeWidth = 4f + band * 1.4f
-                paint.color = withAlpha(if (band % 2 == 0) accent else secondary, 0.24f)
-                canvas.drawPath(path, paint)
-            }
-        }
-        RecapVisualMotif.STARDUST_GRID -> {
-            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val cols = 9
-            val rows = 15
-            val cellW = POSTER_W.toFloat() / cols
-            val cellH = POSTER_H.toFloat() / rows
-            for (r in 0..rows) {
-                for (c in 0..cols) {
-                    val h = posterSeedUnit(seed, r * 31 + c * 17)
-                    val x = c * cellW + cellW * 0.5f
-                    val y = r * cellH + cellH * 0.5f
-                    val isStar = h > 0.80f
-                    dotPaint.color = withAlpha(
-                        if (h > 0.90f) accent else if (h > 0.80f) secondary else Color.WHITE,
-                        if (isStar) 0.36f else 0.11f,
-                    )
-                    canvas.drawCircle(x, y, if (isStar) 6.5f else 2.5f, dotPaint)
-                }
-            }
-        }
-        RecapVisualMotif.AURORA_RIBBON -> {
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeCap = Paint.Cap.ROUND
-            }
-            for (i in 0 until 3) {
-                val y0 = POSTER_H * (0.18f + i * 0.26f)
-                val path = Path().apply {
-                    moveTo(-80f, y0)
-                    cubicTo(
-                        POSTER_W * 0.30f,
-                        y0 - 240f,
-                        POSTER_W * 0.70f,
-                        y0 + 240f,
-                        POSTER_W + 80f,
-                        y0 - 60f,
-                    )
-                }
-                paint.strokeWidth = 84f + i * 28f
-                paint.color = withAlpha(if (i % 2 == 0) accent else secondary, 0.18f)
-                canvas.drawPath(path, paint)
-            }
-        }
-        RecapVisualMotif.HALFTONE_PULSE -> {
-            val ox = POSTER_W * 0.5f
-            val oy = POSTER_H * 0.38f
-            val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-            val step = 92f
-            var py = step * 0.5f
-            while (py < POSTER_H) {
-                var px = step * 0.5f
-                while (px < POSTER_W) {
-                    val dist = sqrt((px - ox) * (px - ox) + (py - oy) * (py - oy))
-                    val norm = (dist / (POSTER_H * 0.7f)).coerceIn(0f, 1f)
-                    val wave = 0.5f + 0.5f * sin(norm * 14f)
-                    paint.color = withAlpha(if (wave > 0.6f) accent else secondary, 0.16f * (1f - norm * 0.5f))
-                    canvas.drawCircle(px, py, 3f + 8f * wave * (1f - norm * 0.5f), paint)
-                    px += step
-                }
-                py += step
-            }
-        }
-        RecapVisualMotif.LIQUID_GLASS -> {
-            val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = 3f
-            }
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            for (i in 0 until 5) {
-                val cx = POSTER_W * (0.15f + 0.70f * posterSeedUnit(seed, 60 + i))
-                val cy = POSTER_H * (0.14f + 0.70f * posterSeedUnit(seed, 90 + i))
-                val r = POSTER_W * (0.16f + 0.15f * posterSeedUnit(seed, 120 + i))
-                val c = if (i % 2 == 0) accent else secondary
-                fill.color = withAlpha(c, 0.08f)
-                stroke.color = withAlpha(Color.WHITE, 0.22f)
-                canvas.drawCircle(cx, cy, r, fill)
-                canvas.drawCircle(cx, cy, r, stroke)
-            }
-        }
-    }
-}
+    canvas.drawColor(floor)
 
-private fun drawPosterScrim(canvas: Canvas, style: RecapVisualStyle) {
-    val baseDark = style.palette.baseDarkArgb.toInt()
-    val scrim = Paint().apply {
+    // Subtle darkroom radial spotlight behind upper half.
+    val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        shader = RadialGradient(
+            POSTER_W * 0.52f,
+            POSTER_H * 0.28f,
+            POSTER_H * 0.64f,
+            intArrayOf(
+                withAlpha(glow, 0.36f),
+                withAlpha(tint, 0.18f),
+                Color.TRANSPARENT,
+            ),
+            floatArrayOf(0f, 0.48f, 1f),
+            Shader.TileMode.CLAMP,
+        )
+    }
+    canvas.drawRect(0f, 0f, POSTER_W.toFloat(), POSTER_H.toFloat(), glowPaint)
+
+    // Blurred real artwork bleed graded by RecapFilmLook.
+    if (heroArtwork != null && heroArtwork.width > 0 && heroArtwork.height > 0) {
+        val blurred = createSoftBlurredBackdrop(heroArtwork)
+        val artAlpha = when (filmLook) {
+            RecapFilmLook.VELVET_BLOOM -> 0.58f
+            RecapFilmLook.DARKROOM_WARM -> 0.50f
+            RecapFilmLook.MIDNIGHT_TINT -> 0.48f
+            RecapFilmLook.NOIR_SPOTLIGHT -> 0.38f
+            RecapFilmLook.EDITORIAL_MONO -> 0.36f
+        }
+        val artPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {
+            alpha = (artAlpha * 255f).toInt()
+            if (filmLook.artworkSaturation < 0.99f) {
+                val cm = ColorMatrix().apply { setToSaturation(filmLook.artworkSaturation) }
+                colorFilter = ColorMatrixColorFilter(cm)
+            }
+        }
+        val scale = maxOf(
+            POSTER_W.toFloat() / blurred.width.toFloat(),
+            POSTER_H.toFloat() / blurred.height.toFloat(),
+        ) * 1.06f
+        val drawW = blurred.width * scale
+        val drawH = blurred.height * scale
+        val dst = RectF(
+            (POSTER_W - drawW) / 2f,
+            (POSTER_H - drawH) / 2f,
+            (POSTER_W + drawW) / 2f,
+            (POSTER_H + drawH) / 2f,
+        )
+        canvas.drawBitmap(blurred, null, dst, artPaint)
+        blurred.recycle()
+    }
+
+    // Film-look dominant color grade wash.
+    val washPaint = Paint().apply {
         shader = LinearGradient(
             0f,
             0f,
             0f,
             POSTER_H.toFloat(),
             intArrayOf(
-                withAlpha(Color.BLACK, 0.26f),
-                withAlpha(Color.BLACK, 0.18f),
-                withAlpha(baseDark, 0.72f),
+                withAlpha(tint, filmLook.washAlpha * 0.72f),
+                withAlpha(tint, filmLook.washAlpha * 0.30f),
+                withAlpha(floor, 0.58f),
             ),
             floatArrayOf(0f, 0.45f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
-    canvas.drawRect(0f, 0f, POSTER_W.toFloat(), POSTER_H.toFloat(), scrim)
-}
+    canvas.drawRect(0f, 0f, POSTER_W.toFloat(), POSTER_H.toFloat(), washPaint)
 
-private fun drawGlassPanel(
-    canvas: Canvas,
-    rect: RectF,
-    radius: Float,
-    glassTint: Int,
-    borderGlow: Int,
-) {
-    val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // Deep darkroom vertical + radial vignette so editorial typography stays razor-sharp.
+    val vignette = filmLook.vignetteStrength
+    val verticalScrim = Paint().apply {
         shader = LinearGradient(
-            rect.left,
-            rect.top,
-            rect.right,
-            rect.bottom,
-            intArrayOf(withAlpha(glassTint, 0.28f), withAlpha(0xFF0A0A0E.toInt(), 0.56f)),
-            null,
+            0f,
+            0f,
+            0f,
+            POSTER_H.toFloat(),
+            intArrayOf(
+                withAlpha(floor, 0.66f * vignette),
+                withAlpha(floor, 0.34f * vignette),
+                withAlpha(floor, 0.68f * vignette),
+                withAlpha(floor, (0.92f * vignette).coerceAtLeast(0.80f)),
+            ),
+            floatArrayOf(0f, 0.28f, 0.68f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
-    canvas.drawRoundRect(rect, radius, radius, fillPaint)
+    canvas.drawRect(0f, 0f, POSTER_W.toFloat(), POSTER_H.toFloat(), verticalScrim)
 
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = 2.5f
-        shader = LinearGradient(
-            rect.left,
-            rect.top,
-            rect.right,
-            rect.bottom,
-            intArrayOf(withAlpha(borderGlow, 0.62f), withAlpha(Color.WHITE, 0.16f)),
-            null,
+    val edgeVignette = Paint().apply {
+        shader = RadialGradient(
+            POSTER_W * 0.5f,
+            POSTER_H * 0.42f,
+            POSTER_H * 0.68f,
+            intArrayOf(Color.TRANSPARENT, Color.TRANSPARENT, withAlpha(floor, 0.56f * vignette)),
+            floatArrayOf(0f, 0.54f, 1f),
             Shader.TileMode.CLAMP,
         )
     }
-    canvas.drawRoundRect(rect, radius, radius, borderPaint)
+    canvas.drawRect(0f, 0f, POSTER_W.toFloat(), POSTER_H.toFloat(), edgeVignette)
 }
 
-private fun drawRoundedArtwork(
+/** Downsamples [source] to a small 72px frame and runs a fast 3-pass separable box blur. */
+private fun createSoftBlurredBackdrop(source: Bitmap): Bitmap {
+    val size = 72
+    val work = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val scaleCanvas = Canvas(work)
+    scaleCanvas.drawBitmap(
+        source,
+        null,
+        RectF(0f, 0f, size.toFloat(), size.toFloat()),
+        Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG),
+    )
+
+    val pixels = IntArray(size * size)
+    val temp = IntArray(size * size)
+    work.getPixels(pixels, 0, size, 0, 0, size, size)
+    val radius = 5
+    val window = radius * 2 + 1
+
+    repeat(3) {
+        // Horizontal pass
+        for (y in 0 until size) {
+            val rowOffset = y * size
+            for (x in 0 until size) {
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (k in -radius..radius) {
+                    val sx = (x + k).coerceIn(0, size - 1)
+                    val p = pixels[rowOffset + sx]
+                    rSum += (p shr 16) and 0xFF
+                    gSum += (p shr 8) and 0xFF
+                    bSum += p and 0xFF
+                }
+                temp[rowOffset + x] = Color.rgb(rSum / window, gSum / window, bSum / window)
+            }
+        }
+        // Vertical pass
+        for (x in 0 until size) {
+            for (y in 0 until size) {
+                var rSum = 0
+                var gSum = 0
+                var bSum = 0
+                for (k in -radius..radius) {
+                    val sy = (y + k).coerceIn(0, size - 1)
+                    val p = temp[sy * size + x]
+                    rSum += (p shr 16) and 0xFF
+                    gSum += (p shr 8) and 0xFF
+                    bSum += p and 0xFF
+                }
+                pixels[y * size + x] = Color.rgb(rSum / window, gSum / window, bSum / window)
+            }
+        }
+    }
+
+    work.setPixels(pixels, 0, size, 0, 0, size, size)
+    return work
+}
+
+private fun drawHairline(canvas: Canvas, y: Float, colorInt: Int) {
+    val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = colorInt
+        strokeWidth = 1.5f
+    }
+    canvas.drawLine(MARGIN, y, POSTER_W - MARGIN, y, paint)
+}
+
+private fun drawFramedArtwork(
     canvas: Canvas,
     bitmap: Bitmap?,
     fallbackLabel: String,
@@ -639,11 +529,19 @@ private fun drawRoundedArtwork(
     top: Float,
     size: Float,
     cornerRadius: Float,
-    accentColor: Int,
-    secondaryColor: Int,
+    surfaceColor: Int,
     fonts: PosterFonts,
+    withShadow: Boolean,
 ) {
     val rect = RectF(left, top, left + size, top + size)
+    if (withShadow) {
+        val shadowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = withAlpha(Color.BLACK, 0.54f)
+            setShadowLayer(42f, 0f, 18f, withAlpha(Color.BLACK, 0.72f))
+        }
+        canvas.drawRoundRect(rect, cornerRadius, cornerRadius, shadowPaint)
+    }
+
     if (bitmap != null && bitmap.width > 0 && bitmap.height > 0) {
         val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
         val scale = maxOf(size / bitmap.width.toFloat(), size / bitmap.height.toFloat())
@@ -661,31 +559,33 @@ private fun drawRoundedArtwork(
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, paint)
     } else {
         val fallbackPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            shader = LinearGradient(
-                left,
-                top,
-                left + size,
-                top + size,
-                accentColor,
-                secondaryColor,
-                Shader.TileMode.CLAMP,
-            )
+            color = surfaceColor
         }
         canvas.drawRoundRect(rect, cornerRadius, cornerRadius, fallbackPaint)
         val initial = fallbackLabel.trim().take(1).uppercase(Locale.ROOT).ifEmpty { "♪" }
-        val textPaint = fonts.heading(size * 0.40f, Color.WHITE).apply {
+        val textPaint = fonts.heading(size * 0.36f, withAlpha(Color.WHITE, 0.40f)).apply {
             textAlign = Paint.Align.CENTER
         }
-        val baseline = top + size * 0.63f
-        canvas.drawText(initial, left + size * 0.5f, baseline, textPaint)
+        canvas.drawText(initial, left + size * 0.5f, top + size * 0.62f, textPaint)
     }
 
     val rim = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = 2f
-        color = withAlpha(Color.WHITE, 0.24f)
+        strokeWidth = 1.5f
+        color = withAlpha(Color.WHITE, 0.14f)
     }
     canvas.drawRoundRect(rect, cornerRadius, cornerRadius, rim)
+}
+
+private fun drawDejaLogo(canvas: Canvas, context: Context, right: Float, baseline: Float) {
+    val logo = runCatching {
+        ResourcesCompat.getDrawable(context.resources, R.drawable.ic_logo, null)
+    }.getOrNull() ?: return
+    val iconSize = 44
+    val left = (right - iconSize).toInt()
+    val top = (baseline - iconSize + 6f).toInt()
+    logo.setBounds(left, top, left + iconSize, top + iconSize)
+    logo.draw(canvas)
 }
 
 private fun ellipsizeText(text: String, paint: Paint, maxWidth: Float): String {
@@ -704,24 +604,9 @@ private fun withAlpha(color: Int, alpha: Float): Int {
     return Color.argb(a, Color.red(color), Color.green(color), Color.blue(color))
 }
 
-private fun posterSeedUnit(seedHash: Long, salt: Int): Float {
-    var x = seedHash xor (salt.toLong() * -7046029254386353131L)
-    x = (x xor (x ushr 30)) * -4658895280553007687L
-    x = (x xor (x ushr 27)) * -7723592293110705685L
-    x = x xor (x ushr 31)
-    return ((x ushr 11) and 0x1FFFFFL).toFloat() / 0x1FFFFFL.toFloat()
-}
-
-private class PosterFonts(context: Context, flair: RecapTypographyFlair) {
+private class PosterFonts(context: Context) {
     private val heavy: Typeface =
-        if (flair == RecapTypographyFlair.MONO_STAMP) {
-            Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        } else {
-            runCatching { ResourcesCompat.getFont(context, R.font.sf_pro_display_heavy) }.getOrNull()
-                ?: Typeface.DEFAULT_BOLD
-        }
-    private val bold: Typeface =
-        runCatching { ResourcesCompat.getFont(context, R.font.sf_pro_display_bold) }.getOrNull()
+        runCatching { ResourcesCompat.getFont(context, R.font.sf_pro_display_heavy) }.getOrNull()
             ?: Typeface.DEFAULT_BOLD
     private val semibold: Typeface =
         runCatching { ResourcesCompat.getFont(context, R.font.sf_pro_display_semibold) }.getOrNull()
@@ -729,7 +614,6 @@ private class PosterFonts(context: Context, flair: RecapTypographyFlair) {
     private val regular: Typeface =
         runCatching { ResourcesCompat.getFont(context, R.font.sf_pro_display_regular) }.getOrNull()
             ?: Typeface.DEFAULT
-    private val monoType: Typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
 
     fun heading(sizePx: Float, colorInt: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = heavy
@@ -739,7 +623,7 @@ private class PosterFonts(context: Context, flair: RecapTypographyFlair) {
     }
 
     fun bodyBold(sizePx: Float, colorInt: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = bold
+        typeface = semibold
         textSize = sizePx
         color = colorInt
     }
@@ -752,12 +636,6 @@ private class PosterFonts(context: Context, flair: RecapTypographyFlair) {
 
     fun label(sizePx: Float, colorInt: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         typeface = semibold
-        textSize = sizePx
-        color = colorInt
-    }
-
-    fun mono(sizePx: Float, colorInt: Int) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        typeface = monoType
         textSize = sizePx
         color = colorInt
     }

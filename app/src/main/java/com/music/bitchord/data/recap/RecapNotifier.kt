@@ -18,20 +18,20 @@ import com.music.bitchord.R
 import com.music.bitchord.data.settings.AppSettings
 
 /**
- * One-time local Android notification announcing the listener's personalized
- * 2026 Deja Echoes story.
+ * One-time local Android notification announcing the listener's 2026
+ * "That's peak" year-in-music story.
  *
  * Strictly permission-safe on Android 13+ (`POST_NOTIFICATIONS`) and guarded so
  * it never throws or spams once delivered or once the user has opened the story.
  */
 object RecapNotifier {
 
-    const val CHANNEL_ID = "deja_echoes_2026"
+    const val CHANNEL_ID = "deja_peak_2026"
     const val NOTIFICATION_ID = 202601
 
-    private const val CHANNEL_NAME = "$RECAP_BRAND_NAME $RECAP_YEAR"
+    private const val CHANNEL_NAME = "$RECAP_BRAND_NAME · $RECAP_YEAR"
     private const val CHANNEL_DESCRIPTION =
-        "Celebratory announcements when your annual $RECAP_BRAND_NAME story is ready."
+        "Updates when your annual $RECAP_BRAND_NAME music story is ready."
 
     fun ensureChannel(context: Context) {
         runCatching {
@@ -49,9 +49,9 @@ object RecapNotifier {
     }
 
     /**
-     * Posts the celebratory 2026 Deja Echoes notification once, provided the
-     * user has not already seen the story, has not already been notified, and
-     * notifications are permitted on this device.
+     * Posts the one-time 2026 "That's peak" notification if the user has not
+     * already seen the story, has not already been notified, and notifications
+     * are permitted on this device.
      *
      * @return true if the notification was actually posted.
      */
@@ -91,14 +91,13 @@ object RecapNotifier {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val title = "Your ${recap.year} ${recap.brandTitle} is ready"
-        val body = buildBodyText(recap)
+        val title = "${recap.brandTitle} · ${recap.year}"
+        val body = "See your year in music on Deja."
 
         val notification = NotificationCompat.Builder(appContext, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_logo)
             .setContentTitle(title)
             .setContentText(body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
             .setColor(recap.visualStyle.palette.accentArgb.toInt())
             .setContentIntent(pendingIntent)
             .setAutoCancel(true)
@@ -123,18 +122,6 @@ object RecapNotifier {
     fun cancel(context: Context) {
         runCatching {
             context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID)
-        }
-    }
-
-    private fun buildBodyText(recap: RecapData): String {
-        val styleName = recap.visualStyle.styleName
-        return when {
-            !recap.isStarterEdition && recap.topArtist != null ->
-                "${recap.topArtist.name} led your year in $styleName. Tap to experience your ${recap.year} story."
-            !recap.isStarterEdition && recap.topSong != null ->
-                "\"${recap.topSong.song.title}\" defined your sound in $styleName. Tap to relive ${recap.year}."
-            else ->
-                "Your personal $styleName edition is ready on Deja. Tap to open ${recap.brandTitle} ${recap.year}."
         }
     }
 }

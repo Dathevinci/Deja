@@ -2579,10 +2579,10 @@ function runBitChordArchitectureTests() {
     );
     assert.ok(
       gradleKtsCode.includes('targetSdk = 36') &&
-      gradleKtsCode.includes('versionCode = 35') &&
-      gradleKtsCode.includes('versionName = "1.7.0"') &&
+      gradleKtsCode.includes('versionCode = 36') &&
+      gradleKtsCode.includes('versionName = "1.7.1"') &&
       gradleKtsCode.includes('useLegacyPackaging = true'),
-      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 35, versionName = "1.7.0", and jniLibs.useLegacyPackaging = true'
+      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 36, versionName = "1.7.1", and jniLibs.useLegacyPackaging = true'
     );
     assert.ok(
       updateDialogCode.includes('fun LegacyCleanupDialog(') &&
@@ -2592,10 +2592,10 @@ function runBitChordArchitectureTests() {
       'UpdateAvailableDialog.kt and MainActivity.kt must display LegacyCleanupDialog, post ACTION_DELETE after first frame, and confirm update completion in onResume'
     );
     assert.ok(
-      androidYmlCode.includes('Deja v1.7.0 [android-only]') &&
+      androidYmlCode.includes('Deja v1.7.1 [android-only]') &&
       androidYmlCode.includes('[android-only] windows_version: 1.6.3') &&
       androidYmlCode.includes('(deja://finish)'),
-      'android.yml must publish v1.7.0 as Deja v1.7.0 [android-only] with clickable (deja://finish) Step 2 link and windows_version: 1.6.3'
+      'android.yml must publish v1.7.1 as Deja v1.7.1 [android-only] with clickable (deja://finish) Step 2 link and windows_version: 1.6.3'
     );
 
     // Edge case 4: v1.6.5 Stop Music on App Clear (onTaskRemoved & stopOnTaskRemoved default true)
@@ -2634,7 +2634,7 @@ function runBitChordArchitectureTests() {
       'PlaybackService.kt onTaskRemoved must ensure started state on play, tear down partySync & crossfade synchronously, cancel watchUpgradeJob/recoveryJob/upgradeJob, clear playWhenReady, pause/stop both ExoPlayers, and invoke pauseAllPlayersAndStopSelf() + stopForeground(STOP_FOREGROUND_REMOVE)'
     );
 
-    // Edge case 5: v1.7.0 Deja Echoes 2026 Personalized Year-in-Review Story, Per-User Visual Style, Share Poster, Notification & Non-"Wrapped" Naming
+    // Edge case 5: v1.7.1 "That's peak" 2026 Cinematic Year-in-Review Story, Per-User RecapFilmLook, Editorial Share Poster, Notification & Brand Restraint
     const recapDataDir = path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/recap');
     const recapUiDir = path.join(__dirname, '../app/src/main/java/com/music/bitchord/ui/screens/recap');
     const recapModelsKt = fs.readFileSync(path.join(recapDataDir, 'RecapModels.kt'), 'utf8');
@@ -2653,18 +2653,26 @@ function runBitChordArchitectureTests() {
     const libraryScreenKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/ui/screens/LibraryScreen.kt'), 'utf8');
     const stringsXmlCode = fs.readFileSync(path.join(__dirname, '../app/src/main/res/values/strings.xml'), 'utf8');
     const filePathsXmlCode = fs.readFileSync(path.join(__dirname, '../app/src/main/res/xml/file_paths.xml'), 'utf8');
-    const releaseYmlEchoesCode = fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8');
+    const releaseYmlPeakCode = fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8');
     const rootPkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
 
     assert.ok(
       recapModelsKt.includes('const val RECAP_YEAR: Int = 2026') &&
-      recapModelsKt.includes('const val RECAP_BRAND_NAME: String = "Deja Echoes"') &&
+      recapModelsKt.includes('const val RECAP_BRAND_NAME: String = "That\'s peak"') &&
       recapModelsKt.includes('enum class RecapDataSource') &&
-      recapModelsKt.includes('enum class RecapVisualMotif') &&
+      recapModelsKt.includes('enum class RecapFilmLook') &&
+      recapModelsKt.includes('NOIR_SPOTLIGHT') &&
+      recapModelsKt.includes('DARKROOM_WARM') &&
+      recapModelsKt.includes('VELVET_BLOOM') &&
+      recapModelsKt.includes('EDITORIAL_MONO') &&
+      recapModelsKt.includes('MIDNIGHT_TINT') &&
       recapModelsKt.includes('data class RecapVisualStyle') &&
+      recapModelsKt.includes('val heroArtworkUrls: List<String>') &&
       recapModelsKt.includes('data class RecapData') &&
-      recapModelsKt.includes('sealed interface RecapLoadState'),
-      'RecapModels.kt must define RECAP_YEAR=2026, RECAP_BRAND_NAME="Deja Echoes", RecapVisualStyle, RecapVisualMotif, RecapData, and RecapLoadState'
+      recapModelsKt.includes('sealed interface RecapLoadState') &&
+      !recapModelsKt.includes('RecapVisualMotif') &&
+      !recapModelsKt.includes('signatureCode'),
+      'RecapModels.kt must define RECAP_YEAR=2026, RECAP_BRAND_NAME="That\'s peak", 5 RecapFilmLook cinema grades, heroArtworkUrls, RecapData, and zero AI-slop motifs or collector codes'
     );
     assert.ok(
       recapRepoKt.includes('BROWSE_RECAP = "FEmusic_recap"') &&
@@ -2675,8 +2683,9 @@ function runBitChordArchitectureTests() {
       recapRepoKt.includes('RecapDataSource.STARTER_PREVIEW') &&
       recapRepoKt.includes('fun prefetchAsync(') &&
       recapRepoKt.includes('fun invalidate()') &&
+      recapRepoKt.includes('private fun buildHeroArtworkUrls(') &&
       !recapRepoKt.includes('!!'),
-      'RecapRepository.kt must blend YouTube Music Recap/History/Liked + local ListeningStats with safe STARTER_PREVIEW fallback and zero non-null assertions'
+      'RecapRepository.kt must blend YouTube Music Recap/History/Liked + local ListeningStats with heroArtworkUrls, safe STARTER_PREVIEW fallback, and zero non-null assertions'
     );
     assert.ok(
       innertubeParserKt.includes('fun collectSongsWithDuplicates(root: JsonElement): List<Song>'),
@@ -2686,76 +2695,104 @@ function runBitChordArchitectureTests() {
       recapStyleKt.includes('MessageDigest.getInstance("SHA-256")') &&
       recapStyleKt.includes('Palette.from(bitmap)') &&
       recapStyleKt.includes('ColorUtils.calculateContrast(') &&
-      recapStyleKt.includes('RecapVisualMotif.entries') &&
+      recapStyleKt.includes('RecapFilmLook.entries') &&
       recapPersonaKt.includes('fun resolveTimeVibe(') &&
-      recapPersonaKt.includes('fun resolvePersona('),
-      'RecapStyleGenerator and RecapPersonaEngine must deterministically generate per-user palettes, motifs, time vibes, and personas'
+      recapPersonaKt.includes('fun resolvePersona(') &&
+      !recapPersonaKt.includes('Midnight Architect') &&
+      !recapPersonaKt.includes('Velvet Explorer'),
+      'RecapStyleGenerator and RecapPersonaEngine must deterministically generate per-user cinema palettes, RecapFilmLook grades, and grounded human personas'
     );
     assert.ok(
       recapDeepLinkKt.includes('EXTRA_OPEN_RECAP_2026 = "com.deja.music.EXTRA_OPEN_RECAP_2026"') &&
-      recapDeepLinkKt.includes('DEEP_LINK_HOST = "echoes"') &&
+      recapDeepLinkKt.includes('DEEP_LINK_HOST = "peak"') &&
+      recapDeepLinkKt.includes('LEGACY_DEEP_LINK_HOST = "echoes"') &&
+      recapNotifierKt.includes('CHANNEL_ID = "deja_peak_2026"') &&
       recapNotifierKt.includes('Manifest.permission.POST_NOTIFICATIONS') &&
       recapNotifierKt.includes('Build.VERSION_CODES.TIRAMISU') &&
       recapNotifierKt.includes('PendingIntent.FLAG_IMMUTABLE') &&
       appSettingsKtCode.includes('val recap2026Seen = MutableStateFlow(false)') &&
       appSettingsKtCode.includes('val recap2026BannerDismissed = MutableStateFlow(false)') &&
-      appSettingsKtCode.includes('val recap2026Notified = MutableStateFlow(false)'),
-      'RecapDeepLink, RecapNotifier (API 33+ safe), and AppSettings must wire one-time notification & deep-link delivery'
+      appSettingsKtCode.includes('val recap2026Notified = MutableStateFlow(false)') &&
+      appSettingsKtCode.includes('KEY_RECAP_2026_SEEN = "peak_2026_seen"'),
+      'RecapDeepLink (deja://peak + legacy deja://echoes), RecapNotifier (API 33+ safe), and AppSettings must wire one-time notification & deep-link delivery'
     );
     assert.ok(
-      recapBackdropKt.includes('RecapVisualMotif.VINYL_GROOVES') &&
-      recapBackdropKt.includes('RecapVisualMotif.PRISM_WAVES') &&
-      recapBackdropKt.includes('RecapVisualMotif.STARDUST_GRID') &&
-      recapBackdropKt.includes('RecapVisualMotif.AURORA_RIBBON') &&
-      recapBackdropKt.includes('RecapVisualMotif.HALFTONE_PULSE') &&
-      recapBackdropKt.includes('RecapVisualMotif.LIQUID_GLASS') &&
+      recapBackdropKt.includes('fun RecapCinemaBackdrop(') &&
+      recapBackdropKt.includes('rememberFullArtworkBlurImage(') &&
+      recapBackdropKt.includes('RecapFilmLook.NOIR_SPOTLIGHT') &&
+      recapBackdropKt.includes('RecapFilmLook.DARKROOM_WARM') &&
+      recapBackdropKt.includes('RecapFilmLook.VELVET_BLOOM') &&
+      recapBackdropKt.includes('RecapFilmLook.EDITORIAL_MONO') &&
+      recapBackdropKt.includes('RecapFilmLook.MIDNIGHT_TINT') &&
+      !recapBackdropKt.includes('VINYL_GROOVES') &&
+      !recapBackdropKt.includes('HALFTONE_PULSE') &&
+      !recapBackdropKt.includes('STARDUST_GRID') &&
+      !recapBackdropKt.includes('PRISM_WAVES') &&
+      !recapBackdropKt.includes('AURORA_RIBBON') &&
+      !recapBackdropKt.includes('RecapGlassCard') &&
       recapSlidesKt.includes('internal const val RECAP_SLIDE_COUNT = 7') &&
+      recapSlidesKt.includes('internal fun PeakStorySlideContent(') &&
+      recapStoryKt.includes('RecapCinemaBackdrop(') &&
       recapStoryKt.includes('HorizontalPager(') &&
       recapStoryKt.includes('detectTapGestures(') &&
       recapStoryKt.includes('onLongPress = {}') &&
       recapStoryKt.includes('shareRecapPoster(context, recap)') &&
       recapStoryKt.includes('onPlayMix(recap.mixPlaylistSongs)'),
-      'Recap UI must render all 6 generative motifs, 7 kinetic story slides, segmented auto-advance + hold-to-pause gestures, Share Card, and Play My 2026 Mix'
+      'Recap UI must render artwork-first RecapCinemaBackdrop across all 5 RecapFilmLook grades (zero procedural doodle loops or nested glass cards), 7 editorial story slides, segmented auto-advance + hold-to-pause gestures, Share, and Play 2026 Mix'
     );
     assert.ok(
       recapPosterKt.includes('private const val SHARE_FOLDER = "shared"') &&
-      recapPosterKt.includes('private const val SHARE_FILENAME = "deja-echoes-2026.png"') &&
+      recapPosterKt.includes('private const val SHARE_FILENAME = "deja-peak-2026.png"') &&
+      recapPosterKt.includes('visualStyle: RecapVisualStyle') &&
       recapPosterKt.includes('FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)') &&
       recapPosterKt.includes('Intent(Intent.ACTION_SEND)') &&
       recapPosterKt.includes('Intent.FLAG_GRANT_READ_URI_PERMISSION') &&
       filePathsXmlCode.includes('path="shared/"'),
-      'RecapPosterRenderer.kt must write PNG to cache/shared/ matching file_paths.xml and share via dynamic ${context.packageName}.fileprovider'
+      'RecapPosterRenderer.kt must write deja-peak-2026.png to cache/shared/ matching file_paths.xml with clean visualStyle param and dynamic ${context.packageName}.fileprovider'
     );
     assert.ok(
       recapBannersKt.includes('fun RecapHomeHeroBanner(') &&
       recapBannersKt.includes('fun RecapLibraryCard(') &&
       recapBannersKt.includes('fun RecapLaunchSpotlightContent(') &&
       homeScreenKt.includes('RecapHomeHeroBanner(') &&
+      homeScreenKt.includes('key = "peak_2026_hero"') &&
       libraryScreenKt.includes('RecapLibraryCard(') &&
+      libraryScreenKt.includes('key = "peak_2026"') &&
       mainActivityKtCode.includes('RecapNotifier.ensureChannel(this)') &&
       mainActivityKtCode.includes('RecapDeepLink.consume(intent)') &&
       mainActivityKtCode.includes('RecapStoryScreen(') &&
       mainActivityKtCode.includes('RecapLaunchSpotlightContent(') &&
+      manifestXmlCode.includes('android:host="peak"') &&
       manifestXmlCode.includes('android:host="echoes"'),
-      'MainActivity, HomeScreen, LibraryScreen, and AndroidManifest must wire all Deja Echoes 2026 discovery banners, launch spotlight, notification tap, and deja://echoes deep link'
+      'MainActivity, HomeScreen, LibraryScreen, and AndroidManifest must wire all "That\'s peak" 2026 discovery banners, launch spotlight, notification tap, and deja://peak (+ legacy deja://echoes) deep link'
     );
-    // Strict non-"Wrapped" brand compliance check across all new Echoes files, echoes_* strings, and v1.7.0 release notes
-    const echoesOnlyStrings = (stringsXmlCode.match(/<string name="echoes_[^"]+">[\s\S]*?<\/string>/g) || []).join('\n');
-    assert.ok(echoesOnlyStrings.length > 500, 'strings.xml must define echoes_* localized strings');
-    const nonWrappedCorpus = [
-      recapModelsKt, recapPersonaKt, recapStyleKt, recapDeepLinkKt, recapNotifierKt, recapRepoKt,
+    // Strict brand compliance check across all recap files, peak_* strings, and v1.7.1 release notes
+    const peakOnlyStrings = (stringsXmlCode.match(/<string name="peak_[^"]+">[\s\S]*?<\/string>/g) || []).join('\n');
+    const staleEchoesStrings = stringsXmlCode.match(/<string name="echoes_[^"]+">/g) || [];
+    assert.ok(peakOnlyStrings.length > 500, 'strings.xml must define peak_* localized strings');
+    assert.strictEqual(staleEchoesStrings.length, 0, 'strings.xml must not contain any legacy echoes_* string resources');
+    const userFacingPeakCorpus = [
+      recapModelsKt, recapPersonaKt, recapStyleKt, recapNotifierKt, recapRepoKt,
       recapBackdropKt, recapSlidesKt, recapPosterKt, recapStoryKt, recapBannersKt,
-      echoesOnlyStrings, androidYmlCode
+      peakOnlyStrings, androidYmlCode
     ].join('\n');
     assert.ok(
-      !/wrapped/i.test(nonWrappedCorpus),
-      'Deja Echoes 2026 code, strings, notifications, and release notes must contain ZERO occurrences of the word "Wrapped"'
+      !/wrapped/i.test(userFacingPeakCorpus + '\n' + recapDeepLinkKt),
+      'That\'s peak 2026 code, strings, notifications, and release notes must contain ZERO occurrences of the word "Wrapped"'
     );
-    // Platform-specific release isolation check: Windows stays at 1.6.3 while Android bumps to v1.7.0
-    assert.strictEqual(rootPkgJson.version, '1.6.3', 'Desktop package.json version must remain 1.6.3 for Android-only v1.7.0 release');
     assert.ok(
-      releaseYmlEchoesCode.includes("github.ref_name != 'v1.7.0'"),
-      'release.yml must skip Windows desktop builds on Android-only tag v1.7.0'
+      !/deja echoes|\bechoes\b/i.test(userFacingPeakCorpus),
+      'That\'s peak 2026 user-facing code, strings, poster, notifications, and release notes must contain ZERO occurrences of "Deja Echoes" or "Echoes"'
+    );
+    assert.ok(
+      !/ECHO-26|sonic\s+archetype/i.test(userFacingPeakCorpus),
+      'That\'s peak 2026 must contain ZERO fake collector serial codes (ECHO-26) or "Sonic Archetype" copy'
+    );
+    // Platform-specific release isolation check: Windows stays at 1.6.3 while Android bumps to v1.7.1
+    assert.strictEqual(rootPkgJson.version, '1.6.3', 'Desktop package.json version must remain 1.6.3 for Android-only v1.7.1 release');
+    assert.ok(
+      releaseYmlPeakCode.includes("github.ref_name != 'v1.7.1'"),
+      'release.yml must skip Windows desktop builds on Android-only tag v1.7.1'
     );
 
     previewModule.CATALOGUE_TRACKS.length = 0;

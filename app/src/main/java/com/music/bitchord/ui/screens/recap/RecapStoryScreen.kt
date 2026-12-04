@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -34,7 +33,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.VolumeOff
 import androidx.compose.material.icons.rounded.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
@@ -52,8 +50,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -61,24 +59,30 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.music.bitchord.R
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.recap.RECAP_YEAR
 import com.music.bitchord.data.recap.RecapData
 import com.music.bitchord.data.recap.RecapLoadState
 import com.music.bitchord.ui.haptics.Haptic
 import com.music.bitchord.ui.haptics.rememberHaptics
+import com.music.bitchord.ui.icons.BitChordIcons
 import com.music.bitchord.ui.theme.SystemBarIcons
 import kotlinx.coroutines.launch
+import kotlin.math.absoluteValue
 
 private const val SLIDE_DURATION_MS = 6_500L
 private const val LEFT_TAP_ZONE_FRACTION = 0.30f
+private val OledFloor = Color(0xFF050507)
 
 /**
- * Full-screen immersive Deja Echoes 2026 story experience.
+ * Full-screen cinematic "That's peak" 2026 story experience.
  *
- * Supports segmented auto-advancing progress bars, hold-anywhere to pause,
- * tap left 30% / right 70% or horizontal swipe navigation, live audio preview
- * mute/unmute, high-res shareable poster export, and one-tap "Play My 2026 Mix".
+ * Features ultra-thin top progress bars, icon-only chrome, artwork-first crossfade
+ * darkroom backdrop with slow Ken Burns motion, tap left/right and swipe navigation,
+ * hold-anywhere to pause, live #1 song preview, editorial 1080×1920 share export,
+ * and one-tap "Play 2026 Mix".
  */
 @Composable
 fun RecapStoryScreen(
@@ -117,26 +121,22 @@ private fun RecapStoryLoadingOverlay(onClose: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(Color(0xFF14111E), Color(0xFF0A0A0E)),
-                ),
-            )
+            .background(OledFloor)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        IconButtonCircle(
+        MinimalChromeIconButton(
             onClick = onClose,
             contentDescription = stringResource(R.string.close),
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .padding(16.dp),
+                .padding(horizontal = 12.dp, vertical = 12.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Close,
                 contentDescription = stringResource(R.string.close),
                 tint = Color.White,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(22.dp),
             )
         }
 
@@ -148,26 +148,28 @@ private fun RecapStoryLoadingOverlay(onClose: () -> Unit) {
                 painter = painterResource(R.drawable.ic_logo),
                 contentDescription = null,
                 tint = Color.Unspecified,
-                modifier = Modifier.size(48.dp),
+                modifier = Modifier.size(40.dp),
             )
-            Spacer(Modifier.height(20.dp))
-            CircularProgressIndicator(
-                color = Color.White,
-                strokeWidth = 2.5.dp,
-                modifier = Modifier.size(28.dp),
-            )
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(22.dp))
             Text(
-                text = stringResource(R.string.echoes_loading_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.W700,
+                text = stringResource(R.string.peak_brand_headline),
+                style = MaterialTheme.typography.headlineMedium.copy(
+                    fontWeight = FontWeight.W800,
+                    letterSpacing = (-0.6).sp,
+                ),
                 color = Color.White,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(8.dp))
             Text(
-                text = stringResource(R.string.echoes_loading_subtitle),
+                text = stringResource(R.string.peak_loading_subtitle, RECAP_YEAR),
                 style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.68f),
+                color = Color.White.copy(alpha = 0.56f),
+            )
+            Spacer(Modifier.height(22.dp))
+            CircularProgressIndicator(
+                color = Color.White.copy(alpha = 0.80f),
+                strokeWidth = 2.dp,
+                modifier = Modifier.size(22.dp),
             )
         }
     }
@@ -193,10 +195,6 @@ private fun RecapStoryDeck(
     var held by remember { mutableStateOf(false) }
     var sharing by remember { mutableStateOf(false) }
 
-    val colors = remember(recap.visualStyle, current) {
-        recap.visualStyle.palette.toComposeColors(current)
-    }
-
     LaunchedEffect(current) {
         onSlideChanged(current)
         progress.snapTo(0f)
@@ -221,7 +219,6 @@ private fun RecapStoryDeck(
             haptics.play(Haptic.Tick)
             goTo(target, animate = false)
         } else if (!forward && from == 0) {
-            // Rewind the opening slide cleanly on left tap.
             scope.launch { progress.snapTo(0f) }
         }
     }
@@ -230,7 +227,7 @@ private fun RecapStoryDeck(
         if (held || sharing) return@LaunchedEffect
         val remaining = ((1f - progress.value) * SLIDE_DURATION_MS).toInt().coerceAtLeast(0)
         if (current == RECAP_SLIDE_COUNT - 1) {
-            // Final slide animates to full and stays open for Share Card / Play Mix.
+            // Final slide animates to full and rests open for Share / Play 2026 Mix.
             progress.animateTo(1f, tween(remaining, easing = LinearEasing))
             return@LaunchedEffect
         }
@@ -238,30 +235,26 @@ private fun RecapStoryDeck(
         goTo(current + 1, animate = true)
     }
 
-    val chapterNames = listOf(
-        stringResource(R.string.echoes_chapter_welcome),
-        stringResource(R.string.echoes_chapter_milestones),
-        stringResource(R.string.echoes_chapter_top_artist),
-        stringResource(R.string.echoes_chapter_top_song),
-        stringResource(R.string.echoes_chapter_top_five),
-        stringResource(R.string.echoes_chapter_aura),
-        stringResource(R.string.echoes_chapter_poster),
-    )
+    val stageArtworkUrl = remember(recap, current) { resolveSlideArtworkUrl(recap, current) }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(OledFloor),
     ) {
-        // Personalized animated mesh + generative Canvas motif behind all slides.
-        RecapStyledBackdrop(
-            style = recap.visualStyle,
+        // Full-bleed artwork-first darkroom stage with slow Ken Burns motion & smooth crossfades.
+        RecapCinemaBackdrop(
+            artworkUrl = stageArtworkUrl,
+            visualStyle = recap.visualStyle,
             slideIndex = current,
+            crispArtwork = current == 2,
             animated = true,
+            paused = held || sharing,
+            kenBurnsDurationMs = SLIDE_DURATION_MS,
             modifier = Modifier.fillMaxSize(),
         )
 
-        // Tap (30% left / 70% right) + Hold-to-Pause + Horizontal Swipe Pager.
+        // Tap (30% left / 70% right), hold-to-pause, and horizontal swipe pager.
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -287,96 +280,95 @@ private fun RecapStoryDeck(
                 state = pagerState,
                 modifier = Modifier
                     .fillMaxSize()
-                    .padding(top = 74.dp, bottom = 12.dp),
+                    .padding(top = 56.dp, bottom = 8.dp),
             ) { pageIndex ->
-                EchoesStorySlideContent(
-                    slideIndex = pageIndex,
-                    recap = recap,
-                    isActive = pageIndex == current,
-                    previewAvailable = previewAvailable,
-                    isPreviewMuted = isPreviewMuted,
-                )
+                val pageOffset = (
+                    (pagerState.currentPage - pageIndex) + pagerState.currentPageOffsetFraction
+                ).absoluteValue.coerceIn(0f, 1f)
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            alpha = 1f - pageOffset * 0.65f
+                            val scale = 1f - pageOffset * 0.03f
+                            scaleX = scale
+                            scaleY = scale
+                        },
+                ) {
+                    PeakStorySlideContent(
+                        slideIndex = pageIndex,
+                        recap = recap,
+                        isActive = pageIndex == current,
+                        previewAvailable = previewAvailable,
+                        isPreviewMuted = isPreviewMuted,
+                    )
+                }
             }
         }
 
-        // Top Segmented Progress Bars + Chrome (above tap layer so buttons never flip slides).
+        // Minimal top chrome: ultra-thin 2dp progress bars + icon-only Mute & Close.
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
-                .padding(horizontal = 14.dp, vertical = 10.dp),
+                .padding(horizontal = 16.dp, vertical = 10.dp),
         ) {
-            SegmentedStoryProgress(
+            SegmentedCinemaProgress(
                 totalSegments = RECAP_SLIDE_COUNT,
                 currentIndex = current,
                 activeProgress = progress.value,
-                accent = colors.accent,
             )
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(6.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_logo),
-                        contentDescription = null,
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(20.dp),
+                if (current in 1..5) {
+                    Text(
+                        text = recap.brandTitle,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.W700,
+                            letterSpacing = (-0.2).sp,
+                        ),
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(start = 4.dp),
                     )
-                    Column {
-                        Text(
-                            text = "${recap.brandTitle} ${recap.year}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.W800,
-                            color = Color.White,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = chapterNames.getOrElse(current) { "" },
-                            style = MaterialTheme.typography.labelSmall,
-                            color = Color.White.copy(alpha = 0.68f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                } else {
+                    Spacer(Modifier.width(1.dp))
                 }
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     if (previewAvailable) {
-                        IconButtonCircle(
+                        val muteDesc = stringResource(
+                            if (isPreviewMuted) R.string.peak_unmute_preview else R.string.peak_mute_preview,
+                        )
+                        MinimalChromeIconButton(
                             onClick = {
                                 haptics.play(if (isPreviewMuted) Haptic.ToggleOn else Haptic.ToggleOff)
                                 onTogglePreviewMute()
                             },
-                            contentDescription = stringResource(
-                                if (isPreviewMuted) R.string.echoes_unmute_preview else R.string.echoes_mute_preview,
-                            ),
+                            contentDescription = muteDesc,
                         ) {
                             Icon(
                                 imageVector = if (isPreviewMuted) Icons.Rounded.VolumeOff else Icons.Rounded.VolumeUp,
-                                contentDescription = stringResource(
-                                    if (isPreviewMuted) R.string.echoes_unmute_preview else R.string.echoes_mute_preview,
-                                ),
-                                tint = if (isPreviewMuted) Color.White.copy(alpha = 0.78f) else colors.accent,
-                                modifier = Modifier.size(19.dp),
+                                contentDescription = muteDesc,
+                                tint = Color.White.copy(alpha = if (isPreviewMuted) 0.62f else 0.94f),
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                     }
 
-                    IconButtonCircle(
+                    MinimalChromeIconButton(
                         onClick = {
                             haptics.play(Haptic.Tap)
                             onClose()
@@ -386,77 +378,38 @@ private fun RecapStoryDeck(
                         Icon(
                             imageVector = Icons.Rounded.Close,
                             contentDescription = stringResource(R.string.close),
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
+                            tint = Color.White.copy(alpha = 0.94f),
+                            modifier = Modifier.size(21.dp),
                         )
                     }
                 }
             }
         }
 
-        // Slide 6 Interactive Dock (Share Card + Play My 2026 Mix), cleanly isolated from tap navigation.
+        // Slide 6 Action Bar: crisp solid white "Share" pill + subtle translucent "Play 2026 Mix" pill.
         AnimatedVisibility(
             visible = current == RECAP_SLIDE_COUNT - 1,
-            enter = fadeIn(tween(260)) + slideInVertically(tween(300)) { it / 3 },
-            exit = fadeOut(tween(180)) + slideOutVertically(tween(200)) { it / 3 },
+            enter = fadeIn(tween(240)) + slideInVertically(tween(280)) { it / 4 },
+            exit = fadeOut(tween(160)) + slideOutVertically(tween(180)) { it / 4 },
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .padding(horizontal = 24.dp, vertical = 18.dp),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                val hasMixSongs = recap.mixPlaylistSongs.isNotEmpty()
-                // Primary CTA: Play My 2026 Mix
+            val hasMixSongs = recap.mixPlaylistSongs.isNotEmpty()
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Primary: Share (solid crisp white pill with dark ink)
                 Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(
-                            if (hasMixSongs) {
-                                Brush.horizontalGradient(listOf(colors.accent, colors.secondaryAccent))
-                            } else {
-                                Brush.horizontalGradient(
-                                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.14f)),
-                                )
-                            },
-                        )
-                        .clickable(enabled = hasMixSongs) {
-                            haptics.play(Haptic.Resume)
-                            onPlayMix(recap.mixPlaylistSongs)
-                        }
-                        .padding(vertical = 15.dp, horizontal = 20.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.PlayArrow,
-                            contentDescription = null,
-                            tint = if (hasMixSongs) Color.Black else Color.White.copy(alpha = 0.55f),
-                            modifier = Modifier.size(22.dp),
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.echoes_play_my_mix, recap.year),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.W800,
-                            color = if (hasMixSongs) Color.Black else Color.White.copy(alpha = 0.55f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-
-                // Secondary CTA: Share Card (high-res Bitmap -> PNG -> FileProvider ACTION_SEND)
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(Color.White.copy(alpha = 0.14f))
-                        .border(1.dp, Color.White.copy(alpha = 0.28f), RoundedCornerShape(16.dp))
+                        .weight(1f)
+                        .height(50.dp)
+                        .clip(CircleShape)
+                        .background(Color.White)
                         .clickable(enabled = !sharing) {
                             haptics.play(Haptic.Select)
                             sharing = true
@@ -466,13 +419,13 @@ private fun RecapStoryDeck(
                                 if (!ok) {
                                     Toast.makeText(
                                         context,
-                                        context.getString(R.string.echoes_share_failed),
+                                        context.getString(R.string.peak_share_failed),
                                         Toast.LENGTH_SHORT,
                                     ).show()
                                 }
                             }
                         }
-                        .padding(vertical = 14.dp, horizontal = 20.dp),
+                        .padding(horizontal = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
                     Row(
@@ -481,26 +434,68 @@ private fun RecapStoryDeck(
                     ) {
                         if (sharing) {
                             CircularProgressIndicator(
-                                color = Color.White,
+                                color = OledFloor,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Rounded.IosShare,
                                 contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp),
+                                tint = OledFloor,
+                                modifier = Modifier.size(18.dp),
                             )
                         }
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(7.dp))
                         Text(
                             text = stringResource(
-                                if (sharing) R.string.echoes_sharing_card else R.string.echoes_share_card,
+                                if (sharing) R.string.peak_sharing_cta else R.string.peak_share_cta,
                             ),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.W700,
-                            color = Color.White,
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.W700,
+                            ),
+                            color = OledFloor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                // Secondary: Play 2026 Mix (subtle translucent obsidian pill)
+                Box(
+                    modifier = Modifier
+                        .weight(1.25f)
+                        .height(50.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Color.White.copy(alpha = if (hasMixSongs) 0.14f else 0.08f),
+                        )
+                        .clickable(enabled = hasMixSongs) {
+                            haptics.play(Haptic.Resume)
+                            onPlayMix(recap.mixPlaylistSongs)
+                        }
+                        .padding(horizontal = 16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = BitChordIcons.Play,
+                            contentDescription = null,
+                            tint = Color.White.copy(alpha = if (hasMixSongs) 0.96f else 0.40f),
+                            modifier = Modifier.size(15.dp),
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text(
+                            text = stringResource(R.string.peak_play_mix_cta, recap.year),
+                            style = MaterialTheme.typography.titleMedium.copy(
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.W600,
+                            ),
+                            color = Color.White.copy(alpha = if (hasMixSongs) 0.96f else 0.40f),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -512,15 +507,14 @@ private fun RecapStoryDeck(
 }
 
 @Composable
-private fun SegmentedStoryProgress(
+private fun SegmentedCinemaProgress(
     totalSegments: Int,
     currentIndex: Int,
     activeProgress: Float,
-    accent: Color,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         for (i in 0 until totalSegments) {
             val fill = when {
@@ -531,23 +525,16 @@ private fun SegmentedStoryProgress(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .height(3.dp)
+                    .height(2.dp)
                     .clip(RoundedCornerShape(100.dp))
-                    .background(Color.White.copy(alpha = 0.24f)),
+                    .background(Color.White.copy(alpha = 0.22f)),
             ) {
                 if (fill > 0f) {
                     Box(
                         modifier = Modifier
                             .fillMaxHeight()
                             .fillMaxWidth(fill)
-                            .clip(RoundedCornerShape(100.dp))
-                            .background(
-                                if (i == currentIndex) {
-                                    Brush.horizontalGradient(listOf(Color.White, accent))
-                                } else {
-                                    Brush.horizontalGradient(listOf(Color.White, Color.White))
-                                },
-                            ),
+                            .background(Color.White),
                     )
                 }
             }
@@ -556,7 +543,7 @@ private fun SegmentedStoryProgress(
 }
 
 @Composable
-private fun IconButtonCircle(
+private fun MinimalChromeIconButton(
     onClick: () -> Unit,
     contentDescription: String,
     modifier: Modifier = Modifier,
@@ -564,10 +551,8 @@ private fun IconButtonCircle(
 ) {
     Box(
         modifier = modifier
-            .size(36.dp)
+            .size(40.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = 0.36f))
-            .border(0.8.dp, Color.White.copy(alpha = 0.20f), CircleShape)
             .clickable(onClickLabel = contentDescription, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {

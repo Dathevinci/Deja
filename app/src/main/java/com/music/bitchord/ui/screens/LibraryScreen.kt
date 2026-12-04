@@ -148,7 +148,7 @@ fun LibraryScreen(
                 )
             }
             if (onOpenRecap != null) {
-                item(key = "echoes_2026") {
+                item(key = "peak_2026") {
                     RecapLibraryCard(
                         recap = recap,
                         onOpen = onOpenRecap,

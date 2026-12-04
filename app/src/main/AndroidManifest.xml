@@ -226,11 +226,14 @@
                     android:host="party" />
             </intent-filter>
 
-            <!-- Deep link for the 2026 Deja Echoes year-in-review story & notification tap. -->
+            <!-- Deep link for the 2026 That's peak year-in-music story & notification tap. -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="deja"
+                    android:host="peak" />
                 <data
                     android:scheme="deja"
                     android:host="echoes" />

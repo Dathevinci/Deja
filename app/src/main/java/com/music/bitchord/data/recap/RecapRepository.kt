@@ -8,8 +8,10 @@ import com.music.bitchord.data.innertube.Innertube
 import com.music.bitchord.data.innertube.InnertubeParser
 import com.music.bitchord.data.model.Account
 import com.music.bitchord.data.model.HomeShelf
+import com.music.bitchord.data.model.PLAYER_ART_PX
 import com.music.bitchord.data.model.ShelfItem
 import com.music.bitchord.data.model.Song
+import com.music.bitchord.data.model.artworkAt
 import com.music.bitchord.data.model.durationMillis
 import com.music.bitchord.data.stats.ArtistFacts
 import com.music.bitchord.data.stats.ListeningStats
@@ -38,7 +40,7 @@ import java.util.UUID
 import kotlin.math.roundToInt
 
 /**
- * Hybrid 2026 Deja Echoes data engine.
+ * Hybrid 2026 "That's peak" data engine.
  *
  * Merges signed-in YouTube Music Recap (`FEmusic_recap`), YouTube Music
  * listening history (`FEmusic_history`), Liked Music (`VLLM`), and Home recap
@@ -50,8 +52,8 @@ import kotlin.math.roundToInt
  */
 object RecapRepository {
 
-    private const val TAG = "DejaEchoes"
-    private const val SEED_PREFS = "deja_echoes_identity"
+    private const val TAG = "ThatsPeak"
+    private const val SEED_PREFS = "deja_peak_identity"
     private const val KEY_INSTALL_SEED = "install_seed_uuid"
 
     private const val BROWSE_RECAP = "FEmusic_recap"
@@ -64,6 +66,7 @@ object RecapRepository {
     private const val TOP_ALBUMS_LIMIT = 3
     private const val TOP_GENRES_LIMIT = 4
     private const val MIX_LIMIT = 25
+    private const val HERO_ARTWORK_LIMIT = 8
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val loadMutex = Mutex()
@@ -197,11 +200,11 @@ object RecapRepository {
             hasYouTube -> RecapDataSource.YOUTUBE_MUSIC
             else -> RecapDataSource.STARTER_PREVIEW
         }
-        val sourceBadgeLabel = when (dataSource) {
+        val sourceLabel = when (dataSource) {
             RecapDataSource.HYBRID_YT_AND_LOCAL -> "YouTube Music + Deja"
-            RecapDataSource.LOCAL_DEJA -> "On-Device Deja"
+            RecapDataSource.LOCAL_DEJA -> "Deja"
             RecapDataSource.YOUTUBE_MUSIC -> "YouTube Music"
-            RecapDataSource.STARTER_PREVIEW -> "$RECAP_YEAR Starter"
+            RecapDataSource.STARTER_PREVIEW -> "$RECAP_YEAR"
         }
         val isStarter = dataSource == RecapDataSource.STARTER_PREVIEW
 
@@ -210,6 +213,12 @@ object RecapRepository {
 
         if (isStarter) {
             val starterMix = loadStarterMixSongs(context)
+            val heroArtworkUrls = buildHeroArtworkUrls(
+                topSongs = emptyList(),
+                topArtists = emptyList(),
+                topAlbums = emptyList(),
+                mixSongs = starterMix,
+            )
             val timeVibe = RecapPersonaEngine.resolveTimeVibe(emptyList())
             val persona = RecapPersonaEngine.resolvePersona(
                 totalMinutes = 0L,
@@ -219,6 +228,7 @@ object RecapRepository {
                 peakHour = null,
                 topGenres = emptyList(),
                 isStarter = true,
+                distinctAlbums = 0,
             )
             val seedKey = buildSeedKey(
                 context = context,
@@ -229,7 +239,7 @@ object RecapRepository {
             val visualStyle = RecapStyleGenerator.generate(
                 context = context,
                 seedKey = seedKey,
-                artworkUrls = starterMix.mapNotNull { it.thumbnailUrl }.distinct().take(3),
+                artworkUrls = heroArtworkUrls.take(3),
                 personaId = persona.id,
                 peakHour = null,
             )
@@ -239,7 +249,7 @@ object RecapRepository {
                 listenerName = listenerName,
                 listenerAvatarUrl = listenerAvatarUrl,
                 dataSource = dataSource,
-                sourceBadgeLabel = sourceBadgeLabel,
+                sourceLabel = sourceLabel,
                 isStarterEdition = true,
                 estimatedFromHistory = false,
                 hasYouTubeRecapData = false,
@@ -262,6 +272,7 @@ object RecapRepository {
                 topAlbums = emptyList(),
                 topGenres = emptyList(),
                 mixPlaylistSongs = starterMix,
+                heroArtworkUrls = heroArtworkUrls,
                 timeOfDayVibe = timeVibe,
                 persona = persona,
                 visualStyle = visualStyle,
@@ -612,6 +623,7 @@ object RecapRepository {
             peakHour = timeVibe.peakHour,
             topGenres = topGenres,
             isStarter = false,
+            distinctAlbums = distinctAlbums,
         )
 
         // 7. Build deduplicated 25-track "Play My 2026 Mix" queue.
@@ -629,13 +641,13 @@ object RecapRepository {
             yt.homeSupplementalSongs.forEach { offer(it) }
         }
 
-        // 8. Generate bespoke per-user visual style from listening fingerprint + top artwork.
-        val artworkPool = buildList {
-            topSongs.firstOrNull()?.song?.thumbnailUrl?.let { add(it) }
-            topArtists.firstOrNull()?.artworkUrl?.let { add(it) }
-            topAlbums.firstOrNull()?.artworkUrl?.let { add(it) }
-            addAll(topSongs.drop(1).mapNotNull { it.song.thumbnailUrl })
-        }.distinct().take(3)
+        // 8. Collect high-res hero artworks and derive the listener's cinema film look.
+        val heroArtworkUrls = buildHeroArtworkUrls(
+            topSongs = topSongs,
+            topArtists = topArtists,
+            topAlbums = topAlbums,
+            mixSongs = mixSongs,
+        )
 
         val seedKey = buildSeedKey(
             context = context,
@@ -646,7 +658,7 @@ object RecapRepository {
         val visualStyle = RecapStyleGenerator.generate(
             context = context,
             seedKey = seedKey,
-            artworkUrls = artworkPool,
+            artworkUrls = heroArtworkUrls.take(3),
             personaId = persona.id,
             peakHour = timeVibe.peakHour,
         )
@@ -657,7 +669,7 @@ object RecapRepository {
             listenerName = listenerName,
             listenerAvatarUrl = listenerAvatarUrl,
             dataSource = dataSource,
-            sourceBadgeLabel = sourceBadgeLabel,
+            sourceLabel = sourceLabel,
             isStarterEdition = false,
             estimatedFromHistory = estimatedFromHistory,
             hasYouTubeRecapData = yt.hasRecapEndpointData,
@@ -680,6 +692,7 @@ object RecapRepository {
             topAlbums = topAlbums,
             topGenres = topGenres,
             mixPlaylistSongs = mixSongs,
+            heroArtworkUrls = heroArtworkUrls,
             timeOfDayVibe = timeVibe,
             persona = persona,
             visualStyle = visualStyle,
@@ -975,7 +988,7 @@ object RecapRepository {
             listenerName = account?.name?.takeIf { it.isNotBlank() } ?: "Deja Listener",
             listenerAvatarUrl = account?.thumbnailUrl,
             dataSource = RecapDataSource.STARTER_PREVIEW,
-            sourceBadgeLabel = "$RECAP_YEAR Starter",
+            sourceLabel = "$RECAP_YEAR",
             isStarterEdition = true,
             estimatedFromHistory = false,
             hasYouTubeRecapData = false,
@@ -998,6 +1011,7 @@ object RecapRepository {
             topAlbums = emptyList(),
             topGenres = emptyList(),
             mixPlaylistSongs = emptyList(),
+            heroArtworkUrls = emptyList(),
             timeOfDayVibe = timeVibe,
             persona = persona,
             visualStyle = style,
@@ -1006,6 +1020,27 @@ object RecapRepository {
     }
 
     // ── Pure Helper Functions ───────────────────────────────────────────────
+
+    private fun buildHeroArtworkUrls(
+        topSongs: List<RecapSongStat>,
+        topArtists: List<RecapArtistStat>,
+        topAlbums: List<RecapAlbumStat>,
+        mixSongs: List<Song>,
+    ): List<String> = buildList<String> {
+        topSongs.firstOrNull()?.song?.thumbnailUrl?.let { add(it) }
+        topArtists.firstOrNull()?.artworkUrl?.let { add(it) }
+        topAlbums.firstOrNull()?.artworkUrl?.let { add(it) }
+        topSongs.drop(1).mapNotNullTo(this) { it.song.thumbnailUrl }
+        topArtists.drop(1).mapNotNullTo(this) { it.artworkUrl }
+        topAlbums.drop(1).mapNotNullTo(this) { it.artworkUrl }
+        mixSongs.mapNotNullTo(this) { it.thumbnailUrl }
+    }.asSequence()
+        .map { it.trim() }
+        .filter { it.isNotEmpty() }
+        .map { it.artworkAt(PLAYER_ART_PX) ?: it }
+        .distinct()
+        .take(HERO_ARTWORK_LIMIT)
+        .toList()
 
     private fun extractPlayableSongsFromShelves(shelves: List<HomeShelf>): List<Song> =
         shelves.flatMap { shelf ->

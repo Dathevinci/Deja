@@ -3,10 +3,10 @@ package com.music.bitchord.data.recap
 import com.music.bitchord.data.model.Song
 
 const val RECAP_YEAR: Int = 2026
-const val RECAP_BRAND_NAME: String = "Deja Echoes"
-const val RECAP_SHORT_NAME: String = "Echoes"
+const val RECAP_BRAND_NAME: String = "That's peak"
+const val RECAP_SHORT_NAME: String = "That's peak"
 
-/** Which backing source(s) supplied a listener's 2026 Deja Echoes story. */
+/** Which backing source(s) supplied a listener's 2026 story. */
 enum class RecapDataSource {
     HYBRID_YT_AND_LOCAL,
     LOCAL_DEJA,
@@ -14,62 +14,99 @@ enum class RecapDataSource {
     STARTER_PREVIEW,
 }
 
-/** Procedural Canvas backdrop motif deterministically assigned per listener. */
-enum class RecapVisualMotif {
-    VINYL_GROOVES,
-    PRISM_WAVES,
-    STARDUST_GRID,
-    AURORA_RIBBON,
-    HALFTONE_PULSE,
-    LIQUID_GLASS,
-}
+/**
+ * Restrained cinema color grade assigned deterministically per listener
+ * from their top artwork palette, peak listening hour, and identity seed.
+ */
+enum class RecapFilmLook(
+    val label: String,
+    val artworkSaturation: Float,
+    val washAlpha: Float,
+    val vignetteStrength: Float,
+) {
+    /** Deep OLED black with a subtle artwork spotlight and ruby/white editorial accents. */
+    NOIR_SPOTLIGHT(
+        label = "Noir",
+        artworkSaturation = 0.72f,
+        washAlpha = 0.28f,
+        vignetteStrength = 0.88f,
+    ),
 
-/** Typographic personality paired with the listener's bespoke visual style. */
-enum class RecapTypographyFlair {
-    EDITORIAL,
-    BOLD_KINETIC,
-    MINIMAL_SWISS,
-    MONO_STAMP,
+    /** Subtle warm amber/copper darkroom wash over blurred artwork. */
+    DARKROOM_WARM(
+        label = "Darkroom",
+        artworkSaturation = 0.86f,
+        washAlpha = 0.34f,
+        vignetteStrength = 0.80f,
+    ),
+
+    /** Rich deep artwork-extracted full-bleed color wash with soft dark vignette. */
+    VELVET_BLOOM(
+        label = "Bloom",
+        artworkSaturation = 1.00f,
+        washAlpha = 0.40f,
+        vignetteStrength = 0.76f,
+    ),
+
+    /** Stark monochrome cinema print with one vivid accent from the listener's top artwork. */
+    EDITORIAL_MONO(
+        label = "Mono",
+        artworkSaturation = 0.08f,
+        washAlpha = 0.22f,
+        vignetteStrength = 0.86f,
+    ),
+
+    /** Cool deep sapphire/slate cinema grade tuned to the listener's artwork. */
+    MIDNIGHT_TINT(
+        label = "Midnight",
+        artworkSaturation = 0.80f,
+        washAlpha = 0.36f,
+        vignetteStrength = 0.82f,
+    ),
 }
 
 /**
- * Contrast-tuned color palette rendered by both Compose slides (`Color(argb)`)
- * and Canvas poster export (`argb.toInt()`).
+ * Restrained, contrast-verified cinema palette shared by Compose story slides
+ * (`Color(argb)`) and offscreen Canvas poster export (`argb.toInt()`).
  */
 data class RecapColorPalette(
-    val meshColorsArgb: List<Long>,
-    val slideHueOffsets: List<Float>,
+    /** Deep darkroom backdrop floor (#050507-range). */
+    val backdropFloorArgb: Long,
+    /** Single subtle dominant tint derived from artwork and film look. */
+    val dominantTintArgb: Long,
+    /** Atmospheric radial spotlight glow layered softly behind hero artwork. */
+    val ambientGlowArgb: Long,
+    /** Single crisp high-contrast editorial accent. */
     val accentArgb: Long,
-    val secondaryAccentArgb: Long,
-    val surfaceGlassArgb: Long,
-    val borderGlowArgb: Long,
-    val baseDarkArgb: Long,
+    /** High-contrast pure white primary ink (#FFFFFFFF). */
+    val primaryInkArgb: Long,
+    /** Clean muted editorial secondary ink. */
+    val secondaryInkArgb: Long,
+    /** Subtle dark obsidian card/banner surface fill. */
+    val surfaceArgb: Long,
+    /** Low-alpha hairline divider stroke. */
+    val hairlineArgb: Long,
 )
 
-/** Per-user deterministic visual identity derived from listening fingerprint and artwork. */
+/** Per-user deterministic cinematic identity derived from artwork and listening signals. */
 data class RecapVisualStyle(
-    val styleName: String,
-    val styleTagline: String,
-    val signatureCode: String,
-    val motif: RecapVisualMotif,
-    val typographyFlair: RecapTypographyFlair,
+    val filmLook: RecapFilmLook,
     val palette: RecapColorPalette,
+    val primaryHue: Float,
     val seedHash: Long,
 )
 
-/** Listener archetype derived from genuine listening traits. */
+/** Grounded listener identity derived from real playback patterns. */
 data class RecapPersona(
     val id: String,
     val title: String,
-    val subtitle: String,
-    val description: String,
-    val traitTags: List<String>,
+    val summary: String,
 )
 
-/** Peak hour-of-day listening rhythm. */
+/** Peak hour-of-day listening window. */
 data class RecapTimeVibe(
     val title: String,
-    val subtitle: String,
+    val detail: String,
     val hourLabel: String,
     val peakHour: Int?,
 )
@@ -83,7 +120,7 @@ data class RecapSongStat(
     val fromYouTubeRecap: Boolean = false,
 )
 
-/** Ranked artist highlight with honest share of the user's own listening. */
+/** Ranked artist highlight with honest share of the listener's own listening. */
 data class RecapArtistStat(
     val rank: Int,
     val name: String,
@@ -113,14 +150,14 @@ data class RecapMonthStat(
     val plays: Int,
 )
 
-/** Complete 2026 Deja Echoes story payload ready for UI slides and share card rendering. */
+/** Complete 2026 "That's peak" story payload for UI slides and share poster rendering. */
 data class RecapData(
     val year: Int = RECAP_YEAR,
     val brandTitle: String = RECAP_BRAND_NAME,
     val listenerName: String,
     val listenerAvatarUrl: String?,
     val dataSource: RecapDataSource,
-    val sourceBadgeLabel: String,
+    val sourceLabel: String,
     val isStarterEdition: Boolean,
     val estimatedFromHistory: Boolean,
     val hasYouTubeRecapData: Boolean,
@@ -143,6 +180,7 @@ data class RecapData(
     val topAlbums: List<RecapAlbumStat>,
     val topGenres: List<String>,
     val mixPlaylistSongs: List<Song>,
+    val heroArtworkUrls: List<String>,
     val timeOfDayVibe: RecapTimeVibe,
     val persona: RecapPersona,
     val visualStyle: RecapVisualStyle,
