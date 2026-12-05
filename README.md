@@ -85,14 +85,14 @@
 
 <h1><a id="download"></a>Download</h1>
 
-Grab the latest **Windows Installer (`Deja.Setup.1.8.0.exe`)**, **Portable (`Deja.1.8.0.exe`)**, or **Android APK (`Deja.apk`)** from the [Releases](https://github.com/Dathevinci/Deja/releases) page or the [Official Website](https://dathevinci.github.io/Deja/).
+Grab the latest **Windows Installer (`Deja.Setup.1.9.0.exe`)**, **Portable (`Deja.1.9.0.exe`)**, or **Android APK (`Deja.apk`, v1.8.0)** from the [Releases](https://github.com/Dathevinci/Deja/releases) page or the [Official Website](https://dathevinci.github.io/Deja/).
 
 | Platform | Package | Direct Link |
 | :--- | :--- | :--- |
-| **Windows (x64)** | NSIS Installer (`.exe`) | [**Download Deja.Setup.1.8.0.exe**](https://github.com/Dathevinci/Deja/releases/download/v1.8.0/Deja.Setup.1.8.0.exe) |
-| **Windows (x64)** | Portable Executable (`.exe`) | [**Download Deja.1.8.0.exe**](https://github.com/Dathevinci/Deja/releases/download/v1.8.0/Deja.1.8.0.exe) |
-| **Android (8.0+)** | Universal Signed APK (`.apk`) | [**Download Deja.apk**](https://github.com/Dathevinci/Deja/releases/download/v1.8.0/Deja.apk) |
-| **Android (ARM64)** | ARM64 Signed APK (`.apk`) | [**Download Deja-arm64-v8a.apk**](https://github.com/Dathevinci/Deja/releases/download/v1.8.0/Deja-arm64-v8a.apk) |
+| **Windows (x64 · v1.9.0)** | NSIS Installer (`.exe`) | [**Download Deja.Setup.1.9.0.exe**](https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.9.0.exe) |
+| **Windows (x64 · v1.9.0)** | Portable Executable (`.exe`) | [**Download Deja.1.9.0.exe**](https://github.com/Dathevinci/Deja/releases/latest/download/Deja.1.9.0.exe) |
+| **Android (8.0+ · v1.8.0)** | Universal Signed APK (`.apk`) | [**Download Deja.apk (v1.8.0)**](https://github.com/Dathevinci/Deja/releases/latest/download/Deja.apk) |
+| **Android (ARM64 · v1.8.0)** | ARM64 Signed APK (`.apk`) | [**Download Deja-arm64-v8a.apk (v1.8.0)**](https://github.com/Dathevinci/Deja/releases/latest/download/Deja-arm64-v8a.apk) |
 
 </div>
 

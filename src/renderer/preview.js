@@ -592,7 +592,320 @@ function showToast(message) {
   }, 2400);
 }
 
-// Floating Apple Song Action Menu
+// ==========================================
+// Track Star Ratings & Smart Playlist Engine
+// ==========================================
+const TRACK_RATINGS_STORAGE_KEY = 'deja_track_ratings_v1';
+const RECENT_SEARCHES_STORAGE_KEY = 'deja_recent_searches_v1';
+const M3_COOKIE_8_PATH = 'M 50 2 C 56.28 2 60.47 11.04 65.31 13.04 C 70.14 15.05 79.5 11.62 83.94 16.06 C 88.38 20.5 84.95 29.86 86.96 34.69 C 88.96 39.53 98 43.72 98 50 C 98 56.28 88.96 60.47 86.96 65.31 C 84.95 70.14 88.38 79.5 83.94 83.94 C 79.5 88.38 70.14 84.95 65.31 86.96 C 60.47 88.96 56.28 98 50 98 C 43.72 98 39.53 88.96 34.69 86.96 C 29.86 84.95 20.5 88.38 16.06 83.94 C 11.62 79.5 15.05 70.14 13.04 65.31 C 11.04 60.47 2 56.28 2 50 C 2 43.72 11.04 39.53 13.04 34.69 C 15.05 29.86 11.62 20.5 16.06 16.06 C 20.5 11.62 29.86 15.05 34.69 13.04 C 39.53 11.04 43.72 2 50 2 Z';
+let trackRatingsMap = {};
+
+function getTrackRatingKey(track) {
+  if (!track) return '';
+  if (typeof track === 'string' || typeof track === 'number') return String(track);
+  try {
+    if (typeof normalizeTrackDedupeKey === 'function') {
+      const norm = normalizeTrackDedupeKey(track);
+      if (norm) return norm;
+    }
+  } catch {}
+  return String(track.videoId || track.id || `${track.title || ''}|${track.artist || ''}`).trim().toLowerCase();
+}
+
+function loadTrackRatings() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(TRACK_RATINGS_STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const clean = {};
+          for (const [k, v] of Object.entries(parsed)) {
+            if (!k) continue;
+            const r = typeof v === 'number' ? v : Number(v?.rating);
+            if (Number.isFinite(r) && r >= 1 && r <= 5) {
+              clean[k] = {
+                rating: Math.round(r),
+                updatedAt: Number(v?.updatedAt) || Date.now()
+              };
+            }
+          }
+          trackRatingsMap = clean;
+        }
+      }
+    }
+  } catch {}
+  return trackRatingsMap;
+}
+
+function saveTrackRatings() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(TRACK_RATINGS_STORAGE_KEY, JSON.stringify(trackRatingsMap));
+    }
+  } catch {}
+}
+
+function getTrackRating(track) {
+  const key = getTrackRatingKey(track);
+  if (!key) return 0;
+  const entry = trackRatingsMap[key];
+  if (!entry) return 0;
+  const val = typeof entry === 'number' ? entry : Number(entry.rating);
+  return (Number.isFinite(val) && val >= 1 && val <= 5) ? Math.round(val) : 0;
+}
+
+function setTrackRating(track, stars) {
+  const key = getTrackRatingKey(track);
+  if (!key) return 0;
+  const raw = Math.round(Number(stars) || 0);
+  const clamped = Math.max(0, Math.min(5, raw));
+  if (clamped === 0) {
+    delete trackRatingsMap[key];
+  } else {
+    trackRatingsMap[key] = { rating: clamped, updatedAt: Date.now() };
+  }
+  saveTrackRatings();
+
+  if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll(`.m3-star-rating[data-rating-key]`).forEach(wrap => {
+      if (wrap.getAttribute('data-rating-key') !== key) return;
+      wrap.querySelectorAll('.m3-star-btn').forEach(btn => {
+        const s = Number(btn.getAttribute('data-star')) || 0;
+        const filled = s <= clamped;
+        btn.classList.toggle('filled', filled);
+        btn.setAttribute('aria-pressed', filled ? 'true' : 'false');
+        const svg = typeof btn.querySelector === 'function' ? btn.querySelector('svg') : null;
+        if (svg && typeof svg.setAttribute === 'function') {
+          svg.setAttribute('fill', filled ? 'currentColor' : 'none');
+        }
+      });
+    });
+  }
+  if (typeof currentView === 'string' && currentView === 'playlist-smart-top-rated') {
+    const mc = typeof document !== 'undefined' ? document.getElementById('main-content-scroll') : null;
+    if (mc) renderSinglePlaylistView(mc, 'smart-top-rated');
+  }
+  return clamped;
+}
+
+function exportTrackRatings() {
+  const out = {};
+  for (const [k, v] of Object.entries(trackRatingsMap)) {
+    if (v && v.rating >= 1 && v.rating <= 5) {
+      out[k] = { rating: Math.round(v.rating), updatedAt: Number(v.updatedAt) || 0 };
+    }
+  }
+  return out;
+}
+
+function mergeTrackRatingsImport(incoming) {
+  if (!incoming || typeof incoming !== 'object' || Array.isArray(incoming)) return 0;
+  let merged = 0;
+  for (const [k, v] of Object.entries(incoming)) {
+    if (!k) continue;
+    const r = Math.round(typeof v === 'number' ? v : Number(v?.rating));
+    if (!Number.isFinite(r) || r < 1 || r > 5) continue;
+    const ts = Number(v?.updatedAt) || 0;
+    const existing = trackRatingsMap[k];
+    if (!existing || ts >= (Number(existing.updatedAt) || 0)) {
+      trackRatingsMap[k] = { rating: r, updatedAt: ts || Date.now() };
+      merged++;
+    }
+  }
+  if (merged > 0) saveTrackRatings();
+  return merged;
+}
+
+function buildStarRatingHTML(track, refId = '') {
+  const key = getTrackRatingKey(track);
+  const current = getTrackRating(track);
+  const stars = [1, 2, 3, 4, 5].map(s => `
+    <button type="button" class="m3-star-btn ${s <= current ? 'filled' : ''}" data-star="${s}" aria-label="Rate ${s} star${s > 1 ? 's' : ''}" aria-pressed="${s <= current ? 'true' : 'false'}" title="${s === current ? 'Clear rating' : `Rate ${s} / 5`}">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="${s <= current ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+    </button>
+  `).join('');
+  return `<div class="m3-star-rating" data-rating-key="${escapeHTML(key)}" ${refId ? `data-rating-ref="${escapeHTML(String(refId))}"` : ''}>${stars}</div>`;
+}
+
+function bindStarRatingHandlers(root, resolveTrackFn) {
+  if (!root || typeof root.querySelectorAll !== 'function') return;
+  root.querySelectorAll('.m3-star-rating').forEach(wrap => {
+    wrap.querySelectorAll('.m3-star-btn').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        e.preventDefault();
+        const star = Number(btn.getAttribute('data-star')) || 0;
+        const ref = wrap.getAttribute('data-rating-ref');
+        const key = wrap.getAttribute('data-rating-key');
+        const track = typeof resolveTrackFn === 'function' ? resolveTrackFn(ref, key, wrap) : key;
+        const prev = getTrackRating(track || key);
+        const next = prev === star ? 0 : star;
+        setTrackRating(track || key, next);
+        wrap.querySelectorAll('.m3-star-btn').forEach(sb => {
+          const sv = Number(sb.getAttribute('data-star')) || 0;
+          const svg = sb.querySelector('svg');
+          if (svg) svg.setAttribute('fill', sv <= next ? 'currentColor' : 'none');
+        });
+        if (typeof showToast === 'function') {
+          showToast(next === 0 ? 'Rating cleared' : `Rated ${next} ★`);
+        }
+      };
+    });
+  });
+}
+
+function getAllKnownTracksPool() {
+  const out = [];
+  const seen = new Set();
+  const add = (t) => {
+    if (!t || typeof t !== 'object') return;
+    const key = getTrackRatingKey(t);
+    if (!key || seen.has(key)) return;
+    seen.add(key);
+    out.push(t);
+  };
+  if (typeof liveLibrarySongs !== 'undefined' && Array.isArray(liveLibrarySongs)) liveLibrarySongs.forEach(add);
+  if (typeof liveLikedSongs !== 'undefined' && Array.isArray(liveLikedSongs)) liveLikedSongs.forEach(add);
+  if (typeof liveHistorySongs !== 'undefined' && Array.isArray(liveHistorySongs)) liveHistorySongs.forEach(add);
+  if (typeof scannedLocalMusicTracks !== 'undefined' && Array.isArray(scannedLocalMusicTracks)) {
+    scannedLocalMusicTracks.forEach((tr, i) => add(normalizeLocalMusicTrack(tr, i)));
+  }
+  if (typeof downloadedTracksList !== 'undefined' && Array.isArray(downloadedTracksList)) downloadedTracksList.forEach(add);
+  if (Array.isArray(customPlaylists)) {
+    customPlaylists.forEach(pl => { if (Array.isArray(pl.tracks)) pl.tracks.forEach(add); });
+  }
+  if (Array.isArray(CATALOGUE_TRACKS)) CATALOGUE_TRACKS.forEach(add);
+  return out;
+}
+
+function normalizeLocalMusicTrack(tr, idx = 0) {
+  if (!tr || typeof tr !== 'object') return null;
+  const ext = String(tr.ext || '').replace(/^\./, '').toUpperCase() || 'AUDIO';
+  return {
+    id: tr.id || `local-${idx}-${tr.title || 'track'}`,
+    videoId: tr.videoId || '',
+    fileUrl: tr.fileUrl || '',
+    filePath: tr.filePath || '',
+    ext,
+    fileSize: Number(tr.fileSize) || 0,
+    isLocal: true,
+    title: tr.title || 'Local Track',
+    artist: tr.artist || 'Local Artist',
+    album: tr.album || 'Local Files',
+    duration: Number(tr.duration) || 180,
+    cover: tr.cover || CATALOGUE_TRACKS[0]?.cover || '../../assets/icon.png',
+    palette: tr.palette || CATALOGUE_TRACKS[0]?.palette,
+    lyrics: tr.lyrics || [{ time: 0, text: 'Local audio file playback' }]
+  };
+}
+
+function getSmartPlaylistTracks(playlistId) {
+  const pool = getAllKnownTracksPool();
+  if (playlistId === 'smart-top-rated') {
+    return pool
+      .filter(t => getTrackRating(t) >= 4)
+      .sort((a, b) => {
+        const ra = getTrackRating(a);
+        const rb = getTrackRating(b);
+        if (rb !== ra) return rb - ra;
+        const ta = trackRatingsMap[getTrackRatingKey(a)]?.updatedAt || 0;
+        const tb = trackRatingsMap[getTrackRatingKey(b)]?.updatedAt || 0;
+        return tb - ta;
+      });
+  }
+  if (playlistId === 'smart-most-played') {
+    const scoreMap = new Map();
+    if (typeof peakLocalBuckets !== 'undefined' && Array.isArray(peakLocalBuckets)) {
+      peakLocalBuckets.forEach(b => {
+        if (!Array.isArray(b.tracks)) return;
+        b.tracks.forEach(tr => {
+          const k = getTrackRatingKey(tr);
+          if (!k) return;
+          const prev = scoreMap.get(k) || { ms: 0, plays: 0, track: tr };
+          prev.ms += Number(tr.ms) || 0;
+          prev.plays += Number(tr.plays) || 0;
+          scoreMap.set(k, prev);
+        });
+      });
+    }
+    if (scoreMap.size > 0) {
+      const ranked = Array.from(scoreMap.values())
+        .sort((a, b) => (b.ms - a.ms) || (b.plays - a.plays))
+        .map(entry => {
+          const match = pool.find(p => getTrackRatingKey(p) === getTrackRatingKey(entry.track));
+          return match || {
+            id: entry.track.id || entry.track.videoId || `mp-${entry.track.title}`,
+            videoId: entry.track.videoId || '',
+            title: entry.track.title || 'Unknown Track',
+            artist: entry.track.artist || 'Unknown Artist',
+            album: entry.track.album || 'Most Played',
+            duration: Math.max(30, Math.round((entry.track.durationMs || 180000) / 1000)),
+            cover: entry.track.cover || CATALOGUE_TRACKS[0]?.cover || '../../assets/icon.png'
+          };
+        });
+      return ranked.slice(0, 50);
+    }
+    const snap = typeof getPeakRecapSnapshot === 'function' ? getPeakRecapSnapshot() : null;
+    if (snap && Array.isArray(snap.allRankedSongs) && snap.allRankedSongs.length > 0) {
+      return snap.allRankedSongs.slice(0, 50);
+    }
+    return pool.slice(0, 20);
+  }
+  return [];
+}
+
+function formatDurationSummary(tracksList) {
+  if (!Array.isArray(tracksList) || tracksList.length === 0) return '0 min';
+  const totalSec = tracksList.reduce((sum, t) => sum + Math.max(0, Number(t?.duration) || 0), 0);
+  const totalMin = Math.round(totalSec / 60);
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} hr ${m} min` : `${h} hr`;
+}
+
+function formatHoursMinutes(value, isMinutes = false) {
+  const totalMin = Math.max(0, Math.round(isMinutes ? (Number(value) || 0) : ((Number(value) || 0) / 60000)));
+  if (totalMin < 60) return `${totalMin} min`;
+  const h = Math.floor(totalMin / 60);
+  const m = totalMin % 60;
+  return m > 0 ? `${h} h ${m} min` : `${h} h`;
+}
+
+function saveRecentSearchesToStorage() {
+  try {
+    if (typeof localStorage !== 'undefined' && typeof bcRecentSearches !== 'undefined') {
+      localStorage.setItem(RECENT_SEARCHES_STORAGE_KEY, JSON.stringify(bcRecentSearches.slice(0, 8)));
+    }
+  } catch {}
+}
+
+function loadRecentSearchesFromStorage() {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(RECENT_SEARCHES_STORAGE_KEY);
+      if (raw) {
+        const arr = JSON.parse(raw);
+        if (Array.isArray(arr)) return arr.filter(x => typeof x === 'string' && x.trim()).slice(0, 8);
+      }
+    }
+  } catch {}
+  return [];
+}
+
+// Track context menu registry (delegated right-click support)
+const trackContextRegistry = typeof WeakMap !== 'undefined' ? new WeakMap() : null;
+function attachTrackContextMenu(el, track, playlistContextId = null) {
+  if (!el || !track || !trackContextRegistry) return;
+  trackContextRegistry.set(el, { track, playlistContextId });
+}
+
+if (typeof document !== 'undefined') {
+  loadTrackRatings();
+}
+
+// Floating Desktop Track Context Menu (#song-context-menu)
 let activeSongMenu = null;
 function closeSongMenu() {
   if (activeSongMenu) {
@@ -607,37 +920,103 @@ if (typeof document !== 'undefined') {
       closeSongMenu();
     }
   });
+  document.addEventListener('contextmenu', (e) => {
+    if (!e || !e.target || typeof e.target.closest !== 'function') return;
+    if (activeSongMenu && activeSongMenu.contains(e.target)) return;
+    let node = e.target;
+    while (node && node !== document.body) {
+      if (trackContextRegistry && trackContextRegistry.has(node)) {
+        const entry = trackContextRegistry.get(node);
+        if (entry && entry.track) {
+          openSongMenu(e, entry.track, entry.playlistContextId || null);
+          return;
+        }
+      }
+      if (node.dataset && node.dataset.catIdx !== undefined) {
+        const idx = Number(node.dataset.catIdx);
+        if (Number.isFinite(idx) && CATALOGUE_TRACKS[idx]) {
+          openSongMenu(e, CATALOGUE_TRACKS[idx], null);
+          return;
+        }
+      }
+      node = node.parentElement;
+    }
+  });
 }
 
 function openSongMenu(e, track, playlistContextId = null) {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || !track) return;
   if (e) {
-    e.preventDefault();
-    e.stopPropagation();
+    if (typeof e.preventDefault === 'function') e.preventDefault();
+    if (typeof e.stopPropagation === 'function') e.stopPropagation();
   }
   closeSongMenu();
 
   const menu = document.createElement('div');
+  menu.id = 'song-context-menu';
   menu.className = 'deja-song-menu';
+  menu.setAttribute('role', 'menu');
 
   const isLoved = lovedTrackIds.has(track.id);
+  const isLocal = Boolean(track.isLocal || (track.fileUrl && !track.videoId));
+  const isDl = typeof isTrackDownloaded === 'function' ? isTrackDownloaded(track) : false;
 
   let html = `
-    <button class="deja-song-menu-item" id="menu-opt-play-next">
-      <span style="display:inline-flex; align-items:center;"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg></span> <span>Play Next</span>
+    <div class="deja-song-menu-header">
+      <img src="${escapeHTML(upscaleArtworkUrl(track.cover, track.videoId, 120))}" alt="" class="deja-song-menu-thumb" onerror="this.src='../../assets/icon.png'">
+      <div class="deja-song-menu-meta">
+        <div class="deja-song-menu-title">${escapeHTML(track.title || 'Track')}</div>
+        <div class="deja-song-menu-sub">${escapeHTML(track.artist || 'Unknown Artist')}</div>
+      </div>
+    </div>
+    <div class="deja-song-menu-divider"></div>
+    <button class="deja-song-menu-item" id="menu-opt-play-now" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+      <span>Play Now</span>
     </button>
-    <button class="deja-song-menu-item" id="menu-opt-like">
-      <span style="display:inline-flex; align-items:center;"><svg width="13" height="13" viewBox="0 0 24 24" fill="${isLoved ? '#FA2D48' : 'none'}" stroke="${isLoved ? '#FA2D48' : 'currentColor'}" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg></span> <span>${isLoved ? 'Remove from Liked' : 'Like Song'}</span>
+    <button class="deja-song-menu-item" id="menu-opt-play-next" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="4" y1="6" x2="20" y2="6"/><line x1="4" y1="12" x2="14" y2="12"/><line x1="4" y1="18" x2="14" y2="18"/><polygon points="17 12 22 15.5 17 19 17 12" fill="currentColor" stroke="none"/></svg>
+      <span>Play Next</span>
     </button>
-    <button class="deja-song-menu-item" id="menu-opt-add-playlist">
-      <span>+</span> <span>Add to Playlist...</span>
+    <button class="deja-song-menu-item" id="menu-opt-add-queue" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="15" y2="18"/><line x1="19" y1="15" x2="19" y2="21"/><line x1="16" y1="18" x2="22" y2="18"/></svg>
+      <span>Add to Queue</span>
+    </button>
+    <div class="deja-song-menu-divider"></div>
+    <button class="deja-song-menu-item" id="menu-opt-like" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="${isLoved ? 'var(--m3-heart, #FF5C8D)' : 'none'}" stroke="${isLoved ? 'var(--m3-heart, #FF5C8D)' : 'currentColor'}" stroke-width="2"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"></path></svg>
+      <span>${isLoved ? 'Remove from Liked' : 'Like Song'}</span>
+    </button>
+    <div class="deja-song-menu-rating-row" id="menu-opt-rating">
+      <span class="deja-song-menu-rating-label">Rate</span>
+      ${buildStarRatingHTML(track, 'ctx')}
+    </div>
+    <button class="deja-song-menu-item" id="menu-opt-add-playlist" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
+      <span>Add to Playlist…</span>
+    </button>
+    ${!isLocal ? `
+      <button class="deja-song-menu-item" id="menu-opt-download" role="menuitem">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <span>${isDl ? 'Downloaded (Offline Ready)' : 'Download for Offline'}</span>
+      </button>
+    ` : ''}
+    <div class="deja-song-menu-divider"></div>
+    <button class="deja-song-menu-item" id="menu-opt-go-artist" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      <span>Go to Artist</span>
+    </button>
+    <button class="deja-song-menu-item" id="menu-opt-copy-link" role="menuitem">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+      <span>${isLocal ? 'Copy File Path' : 'Copy Link'}</span>
     </button>
   `;
 
   if (playlistContextId && playlistContextId.startsWith('custom-')) {
     html += `
-      <button class="deja-song-menu-item danger" id="menu-opt-remove-playlist">
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+      <div class="deja-song-menu-divider"></div>
+      <button class="deja-song-menu-item danger" id="menu-opt-remove-playlist" role="menuitem">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
         <span>Remove from Playlist</span>
       </button>
     `;
@@ -648,38 +1027,121 @@ function openSongMenu(e, track, playlistContextId = null) {
 
   const clientX = e ? (e.clientX || 200) : 200;
   const clientY = e ? (e.clientY || 200) : 200;
-  const x = Math.min(clientX, window.innerWidth - 220);
-  const y = Math.min(clientY, window.innerHeight - 180);
-  menu.style.left = `${Math.max(10, x)}px`;
-  menu.style.top = `${Math.max(10, y)}px`;
+  const menuW = menu.offsetWidth || 242;
+  const menuH = menu.offsetHeight || 340;
+  const winW = typeof window !== 'undefined' ? (window.innerWidth || 1280) : 1280;
+  const winH = typeof window !== 'undefined' ? (window.innerHeight || 800) : 800;
+  const x = Math.max(10, Math.min(clientX, winW - menuW - 12));
+  const y = Math.max(10, Math.min(clientY, winH - menuH - 12));
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
 
-  menu.querySelector('#menu-opt-play-next').onclick = (ev) => {
-    ev.stopPropagation();
-    closeSongMenu();
-    const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(track) : null;
-    const catTrack = ensured ? ensured.track : track;
-    const currentVideoId = CATALOGUE_TRACKS[currentIndex]?.videoId;
-    const qIdx = userQueue.findIndex(t => (currentVideoId && t.videoId === currentVideoId) || t.id === CATALOGUE_TRACKS[currentIndex]?.id);
-    if (qIdx !== -1) {
-      userQueue.splice(qIdx + 1, 0, catTrack);
-    } else {
-      userQueue.unshift(catTrack);
-    }
-    if (typeof renderPreviewQueue === 'function') renderPreviewQueue();
-    showToast(`"${catTrack.title}" will play next`);
-  };
+  bindStarRatingHandlers(menu, () => track);
 
-  menu.querySelector('#menu-opt-like').onclick = (ev) => {
-    ev.stopPropagation();
-    closeSongMenu();
-    toggleTrackFavorite(null, track.id);
-  };
+  const btnPlayNow = menu.querySelector('#menu-opt-play-now');
+  if (btnPlayNow) {
+    btnPlayNow.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      playLiveTrack(track);
+    };
+  }
 
-  menu.querySelector('#menu-opt-add-playlist').onclick = (ev) => {
-    ev.stopPropagation();
-    closeSongMenu();
-    openAddToPlaylistModal(track);
-  };
+  const btnPlayNext = menu.querySelector('#menu-opt-play-next');
+  if (btnPlayNext) {
+    btnPlayNext.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(track) : null;
+      const catTrack = ensured ? ensured.track : track;
+      const currentVideoId = CATALOGUE_TRACKS[currentIndex]?.videoId;
+      const qIdx = userQueue.findIndex(t => (currentVideoId && t.videoId === currentVideoId) || t.id === CATALOGUE_TRACKS[currentIndex]?.id);
+      if (qIdx !== -1) {
+        userQueue.splice(qIdx + 1, 0, catTrack);
+      } else {
+        userQueue.unshift(catTrack);
+      }
+      if (typeof renderPreviewQueue === 'function') renderPreviewQueue();
+      showToast(`"${catTrack.title}" will play next`);
+    };
+  }
+
+  const btnAddQueue = menu.querySelector('#menu-opt-add-queue');
+  if (btnAddQueue) {
+    btnAddQueue.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(track) : null;
+      const catTrack = ensured ? ensured.track : track;
+      userQueue.push(catTrack);
+      if (typeof renderPreviewQueue === 'function') renderPreviewQueue();
+      showToast(`Added "${catTrack.title}" to queue`);
+    };
+  }
+
+  const btnLike = menu.querySelector('#menu-opt-like');
+  if (btnLike) {
+    btnLike.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(track) : null;
+      toggleTrackFavorite(null, ensured?.track?.id ?? track.id);
+    };
+  }
+
+  const btnAddPl = menu.querySelector('#menu-opt-add-playlist');
+  if (btnAddPl) {
+    btnAddPl.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      openAddToPlaylistModal(track);
+    };
+  }
+
+  const btnDl = menu.querySelector('#menu-opt-download');
+  if (btnDl) {
+    btnDl.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      if (typeof triggerTrackDownload === 'function') triggerTrackDownload(track);
+    };
+  }
+
+  const btnArtist = menu.querySelector('#menu-opt-go-artist');
+  if (btnArtist) {
+    btnArtist.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      const primary = typeof getPrimaryArtist === 'function' ? getPrimaryArtist(track.artist || '') : (track.artist || '');
+      if (track.artistBrowseId && typeof openArtistDetail === 'function') {
+        openArtistDetail(track.artistBrowseId, primary || 'Artist', track.cover || '', 'Artist');
+      } else if (primary) {
+        searchQuery = primary;
+        currentView = 'search';
+        const si = document.getElementById('apple-search-input');
+        if (si) si.value = primary;
+        pushNavigation('search', false);
+        renderCurrentView();
+      }
+    };
+  }
+
+  const btnCopy = menu.querySelector('#menu-opt-copy-link');
+  if (btnCopy) {
+    btnCopy.onclick = (ev) => {
+      ev.stopPropagation();
+      closeSongMenu();
+      const text = isLocal
+        ? (track.filePath || track.fileUrl || track.title || '')
+        : (track.videoId ? `https://music.youtube.com/watch?v=${track.videoId}` : `${track.title || ''} — ${track.artist || ''}`);
+      try {
+        if (navigator?.clipboard?.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+      } catch {}
+      showToast(isLocal ? 'File path copied to clipboard' : 'Link copied to clipboard');
+    };
+  }
 
   if (playlistContextId && playlistContextId.startsWith('custom-')) {
     const removeBtn = menu.querySelector('#menu-opt-remove-playlist');
@@ -903,6 +1365,13 @@ function setupDejaAudioElement() {
   dejaAudio.addEventListener('play', () => {
     isDirectStreamPlaying = true;
     isPlaying = true;
+    try {
+      const spd = (typeof bitchordSettings !== 'undefined' && Number(bitchordSettings.playbackSpeed)) || 1.0;
+      if (Math.abs((dejaAudio.playbackRate || 1) - spd) > 0.01) {
+        dejaAudio.playbackRate = Math.max(0.5, Math.min(2.0, spd));
+      }
+      if ('preservesPitch' in dejaAudio) dejaAudio.preservesPitch = true;
+    } catch {}
     updatePlayButton();
     startLyricClock();
     notifyTrackState();
@@ -1719,12 +2188,29 @@ function navigateToPlaylist(playlistId) {
   renderCurrentView();
 }
 
+function resolveSectionSeed(viewId) {
+  const v = String(viewId || 'home');
+  if (v === 'explore' || v === 'browse' || v === 'radio') return 'cyan';
+  if (v === 'search') return 'indigo';
+  if (v === 'playlist-favorites') return 'rose';
+  if (v === 'replay' || v === 'downloads' || v === 'local-music') return 'lime';
+  if (v === 'history') return 'amber';
+  if (v === 'spot') return 'slate';
+  return 'violet';
+}
+
 function syncBitChordShellChrome() {
   if (typeof document === 'undefined') return;
   const isHome = currentView === 'home' || currentView === 'listen-now';
   const isExplore = currentView === 'explore' || currentView === 'browse' || currentView === 'radio';
   const isSearch = currentView === 'search' || Boolean(searchQuery && searchQuery.trim().length > 0);
   const isLibrary = !isHome && !isExplore && !isSearch;
+
+  if (document.body && typeof document.body.setAttribute === 'function') {
+    const useShift = typeof bitchordSettings === 'undefined' || bitchordSettings.sectionColorShift !== false;
+    const seedKey = useShift ? resolveSectionSeed(isSearch ? 'search' : currentView) : 'violet';
+    document.body.setAttribute('data-section-seed', seedKey);
+  }
 
   if (typeof document.querySelectorAll === 'function') {
     const bcNavItems = document.querySelectorAll('.bc-nav-tab[data-bc-tab], .bc-nav-item[data-bc-tab]');
@@ -1744,7 +2230,7 @@ function syncBitChordShellChrome() {
       const playlist = link.getAttribute('data-playlist');
       let isActive = false;
       if (page) {
-        isActive = (page === currentView) || (page === 'home' && currentView === 'listen-now');
+        isActive = (page === currentView) || (page === 'home' && currentView === 'listen-now') || (page === 'explore' && currentView === 'browse');
       } else if (playlist) {
         isActive = currentView === `playlist-${playlist}`;
       }
@@ -1758,6 +2244,8 @@ function syncBitChordShellChrome() {
     currentView === 'settings' ||
     currentView === 'replay' ||
     currentView === 'downloads' ||
+    currentView === 'local-music' ||
+    currentView === 'spot' ||
     currentView === 'history' ||
     currentView === 'albums' ||
     currentView === 'artists' ||
@@ -1770,33 +2258,57 @@ function syncBitChordShellChrome() {
     const topBack = document.getElementById('bc-top-back-btn');
     const topSort = document.getElementById('bc-top-sort-btn');
     const topTitle = document.getElementById('bc-top-collapsed-title');
+    const spotDot = document.getElementById('spot-live-dot');
+    const sidebarSpotDot = document.getElementById('sidebar-spot-dot');
+    const spotSideLink = document.getElementById('sidebar-link-spot');
+    const isSpotActive = typeof bitchordSettings !== 'undefined' && Boolean(bitchordSettings.partyHostActive);
 
-    if (topLogo) topLogo.style.display = isPushedScreen ? 'none' : 'inline-flex';
-    if (topBack) topBack.style.display = isPushedScreen ? 'inline-flex' : 'none';
+    if (document.body && document.body.classList && typeof document.body.classList.toggle === 'function') {
+      document.body.classList.toggle('deja-spot-active', isSpotActive);
+    }
+    if (spotDot && spotDot.classList) {
+      spotDot.classList.toggle('active', isSpotActive);
+      spotDot.classList.toggle('is-live', isSpotActive);
+    }
+    if (spotDot && spotDot.style) spotDot.style.display = isSpotActive ? 'inline-block' : 'none';
+    if (sidebarSpotDot && sidebarSpotDot.classList) {
+      sidebarSpotDot.classList.toggle('is-live', isSpotActive);
+    }
+    if (sidebarSpotDot && sidebarSpotDot.style) sidebarSpotDot.style.display = isSpotActive ? 'inline-block' : 'none';
+    if (spotSideLink && spotSideLink.classList) spotSideLink.classList.toggle('is-spot-live', isSpotActive);
+
+    const isDesktopShell = typeof window !== 'undefined' && Number(window.innerWidth) > 820;
+    if (topLogo) topLogo.style.display = (isDesktopShell || isPushedScreen) ? 'none' : 'inline-flex';
+    if (topBack) topBack.style.display = (!isDesktopShell && isPushedScreen) ? 'inline-flex' : 'none';
     if (topSort) {
-      const showSort = currentView === 'library' || currentView === 'playlists' || currentView === 'albums' || currentView === 'songs';
+      const showSort = !isDesktopShell && (currentView === 'library' || currentView === 'playlists' || currentView === 'albums' || currentView === 'songs');
       topSort.style.display = showSort ? 'inline-flex' : 'none';
     }
     if (topTitle) {
       const titleMap = {
-        'home': 'Listen Now',
-        'listen-now': 'Listen Now',
+        'home': 'Home',
+        'listen-now': 'Home',
         'explore': 'Explore',
         'browse': 'Explore',
         'library': 'Library',
         'search': 'Search',
         'settings': 'Settings',
-        'replay': 'Your Replay',
+        'replay': 'Replay & Clock',
         'downloads': 'Downloads',
+        'local-music': 'Local Music',
+        'spot': 'Deja Spot',
         'history': 'History',
         'albums': 'Albums',
         'artists': 'Artists',
         'songs': 'Songs',
         'playlists': 'Playlists',
+        'playlist-favorites': 'Liked Songs',
+        'playlist-smart-top-rated': 'Top Rated',
+        'playlist-smart-most-played': 'Most Played',
         'browse-detail': activeBrowseDetail?.title || 'Album',
         'artist-detail': activeArtistDetail?.name || 'Artist'
       };
-      topTitle.textContent = titleMap[currentView] || (currentView.startsWith('playlist-') ? 'Playlist' : 'Listen Now');
+      topTitle.textContent = titleMap[currentView] || (currentView.startsWith('playlist-') ? 'Playlist' : 'Home');
     }
   }
 }
@@ -1867,6 +2379,10 @@ function renderCurrentView() {
     renderReplayView(mainContent);
   } else if (currentView === 'downloads') {
     renderDownloadsView(mainContent);
+  } else if (currentView === 'local-music') {
+    renderLocalMusicView(mainContent);
+  } else if (currentView === 'spot') {
+    renderSpotView(mainContent);
   }
 }
 
@@ -2990,6 +3506,7 @@ function renderBrowseDetailView(container) {
     songs.forEach((s, idx) => {
       const row = document.getElementById(`browse-song-${idx}`);
       if (row) {
+        attachTrackContextMenu(row, createCatalogueItemFromLive(s));
         row.onclick = () => playTrackList(songs, idx);
       }
     });
@@ -3322,6 +3839,11 @@ function playTrackList(trackList, startIndex = 0, options = {}) {
     if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
       const btn = document.getElementById('btn-shuffle');
       const expBtn = document.getElementById('exp-btn-shuffle');
+      const expMirror = document.getElementById('exp-btn-shuffle-mirror');
+      if (expMirror && expMirror.classList) {
+        expMirror.classList.toggle('active', isShuffle);
+        expMirror.title = isShuffle ? 'Shuffle On' : 'Shuffle Off';
+      }
       [btn, expBtn].forEach(b => {
         if (!b) return;
         if (b.classList && b.classList.toggle) b.classList.toggle('active', isShuffle);
@@ -3538,39 +4060,154 @@ function _renderHomeViewImpl(container) {
   }
 
   const isUserSignedIn = Boolean(liveAccount && liveAccount.isLoggedIn);
+  const firstName = (isUserSignedIn && liveAccount?.name)
+    ? String(liveAccount.name).trim().split(/\s+/)[0]
+    : '';
+  const nowHour = new Date().getHours();
+  const baseGreeting = nowHour < 5 ? 'Late-night session'
+    : (nowHour < 12 ? 'Good morning'
+    : (nowHour < 18 ? 'Good afternoon' : 'Good evening'));
+  const heroGreeting = firstName ? `${baseGreeting}, ${firstName}` : baseGreeting;
+  const activeTrack = CATALOGUE_TRACKS[currentIndex] || CATALOGUE_TRACKS[0];
+  const homeSnap = typeof getPeakRecapSnapshot === 'function' ? getPeakRecapSnapshot() : null;
+  const homeHoursMs = typeof getListeningHoursHistogram === 'function' ? getListeningHoursHistogram(homeSnap) : new Array(24).fill(0);
+  const homePeakMax = Math.max(0, ...homeHoursMs);
+  const homePeakHour = homePeakMax > 0 ? homeHoursMs.indexOf(homePeakMax) : null;
+  const homeTotalLabel = formatHoursMinutes(homeSnap ? homeSnap.totalMinutes : 0, true);
+  const homeStreak = typeof computeListeningStreak === 'function' ? computeListeningStreak() : { currentDays: 0, bestDays: 0 };
+
+  const mixesData = [
+    {
+      id: 'your-mix',
+      kicker: 'PERSONALIZED',
+      title: 'Your Mix',
+      sub: 'A balanced flow from your rotation',
+      cover: recentsPool[0]?.cover || CATALOGUE_TRACKS[0]?.cover || '../../assets/icon.png',
+      accent: 'violet',
+      tracks: (recentsPool.length > 0 ? recentsPool : CATALOGUE_TRACKS).slice(0, 12)
+    },
+    {
+      id: 'daily-mix',
+      kicker: 'DAILY ROTATION',
+      title: 'Daily Mix',
+      sub: 'Fresh picks & familiar favorites',
+      cover: heroPool[0]?.cover || CATALOGUE_TRACKS[1]?.cover || '../../assets/icon.png',
+      accent: 'cyan',
+      tracks: (heroPool.length > 1 ? [...heroPool, ...recentsPool] : CATALOGUE_TRACKS).slice(0, 12)
+    },
+    {
+      id: 'top-rated-mix',
+      kicker: 'STARRED ★',
+      title: 'Top Rated Mix',
+      sub: `${getSmartPlaylistTracks('smart-top-rated').length} songs rated 4★ or higher`,
+      cover: getSmartPlaylistTracks('smart-top-rated')[0]?.cover || CATALOGUE_TRACKS[2]?.cover || '../../assets/icon.png',
+      accent: 'amber',
+      tracks: getSmartPlaylistTracks('smart-top-rated')
+    },
+    {
+      id: 'on-repeat',
+      kicker: 'HEAVY ROTATION',
+      title: 'On Repeat',
+      sub: 'Your most played songs right now',
+      cover: getSmartPlaylistTracks('smart-most-played')[0]?.cover || CATALOGUE_TRACKS[3]?.cover || '../../assets/icon.png',
+      accent: 'lime',
+      tracks: getSmartPlaylistTracks('smart-most-played')
+    }
+  ];
+
+  const mixesHTML = `
+    <section class="shelf-section m3-mixes-section" style="margin-bottom: 28px;">
+      <div class="bc-section-header-row">
+        <h2 class="bc-section-heading">Made for You</h2>
+        <span class="shelf-action" id="btn-home-open-library" style="cursor:pointer;">Open Library</span>
+      </div>
+      <div class="m3-mixes-grid">
+        ${mixesData.map((mx, mIdx) => `
+          <div class="m3-mix-card m3-mix-${mx.accent}" data-home-mix="${mIdx}" role="button" tabindex="0">
+            <img src="${escapeHTML(upscaleArtworkUrl(mx.cover, '', 240))}" class="m3-mix-art" alt="${escapeHTML(mx.title)}" onerror="this.src='../../assets/icon.png'">
+            <div class="m3-mix-meta">
+              <span class="m3-mix-kicker">${escapeHTML(mx.kicker)}</span>
+              <div class="m3-mix-title">${escapeHTML(mx.title)}</div>
+              <div class="m3-mix-sub">${escapeHTML(mx.sub)}</div>
+            </div>
+            <div class="m3-mix-play" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    </section>
+  `;
+
+  const welcomeHeroHTML = `
+    <section class="m3-home-hero" aria-label="Welcome">
+      <svg class="m3-hero-watermark m3-hero-wm-1" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+      <svg class="m3-hero-watermark m3-hero-wm-2" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+      <div class="m3-home-hero-main">
+        <span class="m3-hero-eyebrow">DEJA DESKTOP · LISTEN NOW</span>
+        <h1 class="bc-screen-large-title m3-page-title" style="margin:0;">${escapeHTML(heroGreeting)}</h1>
+        <p class="m3-home-hero-sub">${activeTrack ? `Ready to resume <strong>${escapeHTML(activeTrack.title)}</strong> by ${escapeHTML(activeTrack.artist || 'YouTube Music')}.` : 'Your YouTube Music and local lossless library, tuned for Windows.'}</p>
+        <div class="m3-home-hero-actions">
+          <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-home-play-mix">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+            <span>Play Your Mix</span>
+          </button>
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-home-resume-track">
+            <span>${isPlaying ? 'Now Playing' : 'Resume Last Track'}</span>
+          </button>
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-home-open-spot">
+            <span class="m3-inline-dot ${bitchordSettings?.partyHostActive ? 'is-live' : ''}"></span>
+            <span>Deja Spot</span>
+          </button>
+        </div>
+      </div>
+      <div class="m3-clock-mini" id="btn-home-clock-mini" role="button" tabindex="0" title="Open Replay & 24-Hour Listening Clock">
+        <div class="m3-clock-mini-top">
+          <span class="m3-clock-mini-badge">Listening Clock</span>
+          <span class="m3-clock-mini-arrow">→</span>
+        </div>
+        <div class="m3-clock-mini-val">${escapeHTML(homeTotalLabel)}</div>
+        <div class="m3-clock-mini-sub">
+          ${homePeakHour !== null
+            ? `Peak hour ${String(homePeakHour).padStart(2, '0')}:00 · ${homeStreak.currentDays}d streak`
+            : `${homeStreak.currentDays > 0 ? `${homeStreak.currentDays}d streak · ` : ''}View 24h dial &amp; stats`}
+        </div>
+      </div>
+    </section>
+  `;
+
   const signInBannerHTML = !isUserSignedIn ? `
-    <div class="bitchord-signin-banner" id="home-signin-banner" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px; cursor: pointer;">
-      <div style="display: flex; align-items: center; gap: 14px;">
-        <div style="width: 38px; height: 38px; border-radius: 50%; background: #FA2D48; display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
+    <div class="bitchord-signin-banner m3-signin-banner" id="home-signin-banner">
+      <div class="m3-signin-banner-left">
+        <div class="m3-signin-banner-icon" aria-hidden="true">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg>
         </div>
         <div>
-          <h3 style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: var(--text-main);">Sign in to YouTube Music</h3>
-          <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">Get personalized recommendations, your playlists, and listening history.</p>
+          <h3 class="m3-signin-banner-title">Sign in to YouTube Music</h3>
+          <p class="m3-signin-banner-sub">Sync your playlists, liked songs, listening history, and personalized mixes.</p>
         </div>
       </div>
-      <button class="btn-apple-primary" id="btn-banner-signin" style="padding: 8px 18px; font-weight: 600; white-space: nowrap;">Sign In</button>
+      <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-banner-signin">Sign In</button>
     </div>
   ` : '';
 
   container.innerHTML = `
-    <div class="bitchord-home-header" style="padding: 4px 0 12px 0;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
-        <h1 class="bc-screen-large-title" style="margin:0;">Listen Now</h1>
-      </div>
+    <div class="bitchord-home-header" style="padding: 4px 0 8px 0;">
+      ${welcomeHeroHTML}
       ${signInBannerHTML}
     </div>
 
     ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('home', false) : ''}
 
     ${isFetchingLive && !hasLiveShelves ? `
-      <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
-        <span class="badge-dot" style="background: #FA2D48;"></span>
-        <span>Loading live feeds from YouTube Music...</span>
+      <div class="m3-live-loading-pill">
+        <span class="badge-dot"></span>
+        <span>Loading live feeds from YouTube Music…</span>
       </div>
     ` : ''}
 
     ${recentsHTML}
+    ${mixesHTML}
     ${heroCarouselHTML}
     ${shelvesHTML}
   `;
@@ -3579,6 +4216,52 @@ function _renderHomeViewImpl(container) {
   if (typeof hydratePeakEntryBanners === 'function') {
     hydratePeakEntryBanners(container);
   }
+  const btnPlayMix = document.getElementById('btn-home-play-mix');
+  if (btnPlayMix) {
+    btnPlayMix.onclick = () => {
+      const list = mixesData[0].tracks.filter(t => t && (t.videoId || t.id));
+      if (list.length > 0) playTrackList(list, 0, { shuffle: true });
+      else playTrackList(CATALOGUE_TRACKS, 0, { shuffle: true });
+    };
+  }
+  const btnResume = document.getElementById('btn-home-resume-track');
+  if (btnResume) {
+    btnResume.onclick = () => {
+      if (isPlaying) {
+        const exp = document.getElementById('expanded-player-view');
+        if (exp) exp.classList.add('visible');
+      } else {
+        togglePlay();
+      }
+    };
+  }
+  const btnSpot = document.getElementById('btn-home-open-spot');
+  if (btnSpot) btnSpot.onclick = () => navigateTo('spot');
+  const btnClockMini = document.getElementById('btn-home-clock-mini');
+  if (btnClockMini) {
+    btnClockMini.onclick = () => navigateTo('replay');
+    btnClockMini.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); navigateTo('replay'); } };
+  }
+  const btnHomeLib = document.getElementById('btn-home-open-library');
+  if (btnHomeLib) btnHomeLib.onclick = () => navigateTo('library');
+
+  container.querySelectorAll('[data-home-mix]').forEach(card => {
+    const activate = () => {
+      const idx = parseInt(card.getAttribute('data-home-mix'), 10);
+      const mx = mixesData[idx];
+      if (!mx) return;
+      if (mx.id === 'top-rated-mix') {
+        navigateToPlaylist('smart-top-rated');
+      } else if (mx.id === 'on-repeat') {
+        navigateToPlaylist('smart-most-played');
+      } else if (mx.tracks && mx.tracks.length > 0) {
+        playTrackList(mx.tracks, 0);
+      }
+    };
+    card.onclick = activate;
+    card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(); } };
+  });
+
   if (recentsToggle) {
     recentsToggle.onclick = () => {
       bcRecentsGridMode = !bcRecentsGridMode;
@@ -3587,9 +4270,10 @@ function _renderHomeViewImpl(container) {
   }
 
   container.querySelectorAll('.bc-recent-item-trigger').forEach(el => {
+    const idx = parseInt(el.getAttribute('data-recent-idx'), 10);
+    const item = recentsPool[idx];
+    if (item && (item.videoId || item.id)) attachTrackContextMenu(el, item);
     el.onclick = () => {
-      const idx = parseInt(el.getAttribute('data-recent-idx'), 10);
-      const item = recentsPool[idx];
       if (!item) return;
       if (item.videoId) {
         playLiveTrack(item);
@@ -3602,9 +4286,10 @@ function _renderHomeViewImpl(container) {
   });
 
   container.querySelectorAll('[data-hero-idx]').forEach(el => {
+    const idx = parseInt(el.getAttribute('data-hero-idx'), 10);
+    const item = heroPool[idx];
+    if (item && (item.videoId || item.id)) attachTrackContextMenu(el, item);
     el.onclick = () => {
-      const idx = parseInt(el.getAttribute('data-hero-idx'), 10);
-      const item = heroPool[idx];
       if (!item) return;
       if (item.videoId) {
         playLiveTrack(item);
@@ -3634,6 +4319,9 @@ function _renderHomeViewImpl(container) {
         const cardId = `live-home-${sIdx}-${iIdx}`;
         const el = document.querySelector(`[data-live-id="${cardId}"]`);
         if (el) {
+          if (item.videoId && item.type !== 'artist') {
+            attachTrackContextMenu(el, item);
+          }
           el.onclick = () => {
             if (item.videoId && item.type !== 'artist') {
               playLiveTrack(item);
@@ -3791,6 +4479,7 @@ function _renderExploreViewImpl(container) {
         const cardId = `live-browse-${sIdx}-${iIdx}`;
         const el = document.querySelector(`[data-live-id="${cardId}"]`);
         if (el) {
+          if (item.videoId && item.type !== 'artist') attachTrackContextMenu(el, item);
           el.onclick = () => {
             if (item.videoId && item.type !== 'artist') {
               playLiveTrack(item);
@@ -4000,6 +4689,7 @@ function renderRecentlyAddedView(container) {
     recentSlice.forEach((s, idx) => {
       const el = document.getElementById(`history-song-${idx}`);
       if (el) {
+        attachTrackContextMenu(el, createCatalogueItemFromLive(s));
         el.onclick = () => playTrackList(recentSlice, idx);
       }
     });
@@ -4095,6 +4785,7 @@ function renderHistoryView(container) {
     liveHistorySongs.forEach((s, idx) => {
       const el = document.getElementById(`history-item-${idx}`);
       if (el) {
+        attachTrackContextMenu(el, createCatalogueItemFromLive(s));
         el.onclick = () => playTrackList(liveHistorySongs, idx);
       }
     });
@@ -4191,57 +4882,244 @@ function renderAlbumsView(container) {
   `;
 }
 
+let songsTableTab = 'all';
+let songsTableSortCol = 'default';
+let songsTableSortDir = 'asc';
+let songsTableFilter = '';
+let libraryInlineFilter = '';
+
 function renderSongsTableView(container) {
+  if (!container) return;
+  const localNorm = (typeof scannedLocalMusicTracks !== 'undefined' && Array.isArray(scannedLocalMusicTracks))
+    ? scannedLocalMusicTracks.map((tr, i) => normalizeLocalMusicTrack(tr, i)).filter(Boolean)
+    : [];
+  const dlList = (typeof downloadedTracksList !== 'undefined' && Array.isArray(downloadedTracksList))
+    ? downloadedTracksList
+    : [];
+  const likedList = typeof getLikedSongsTrackList === 'function' ? getLikedSongsTrackList() : [];
+
+  let baseTracks = [];
+  if (songsTableTab === 'liked') {
+    baseTracks = [...likedList];
+  } else if (songsTableTab === 'local') {
+    baseTracks = [...localNorm];
+  } else if (songsTableTab === 'downloaded') {
+    baseTracks = [...dlList];
+  } else {
+    baseTracks = getAllKnownTracksPool();
+  }
+
+  const q = (songsTableFilter || '').trim().toLowerCase();
+  let visibleTracks = q
+    ? baseTracks.filter(t =>
+        String(t.title || '').toLowerCase().includes(q) ||
+        String(t.artist || '').toLowerCase().includes(q) ||
+        String(t.album || '').toLowerCase().includes(q)
+      )
+    : [...baseTracks];
+
+  if (songsTableSortCol !== 'default') {
+    const dir = songsTableSortDir === 'desc' ? -1 : 1;
+    visibleTracks.sort((a, b) => {
+      if (songsTableSortCol === 'title') return dir * String(a.title || '').localeCompare(String(b.title || ''));
+      if (songsTableSortCol === 'artist') return dir * String(a.artist || '').localeCompare(String(b.artist || ''));
+      if (songsTableSortCol === 'album') return dir * String(a.album || '').localeCompare(String(b.album || ''));
+      if (songsTableSortCol === 'duration') return dir * ((Number(a.duration) || 0) - (Number(b.duration) || 0));
+      if (songsTableSortCol === 'rating') return dir * (getTrackRating(a) - getTrackRating(b));
+      return 0;
+    });
+  }
+
+  const arrowFor = (col) => songsTableSortCol === col ? (songsTableSortDir === 'asc' ? ' ↑' : ' ↓') : '';
+  const totalSummary = formatDurationSummary(visibleTracks);
+  const activeTrack = CATALOGUE_TRACKS[currentIndex];
+  const activeKey = activeTrack ? getTrackRatingKey(activeTrack) : '';
+
+  const tabs = [
+    { id: 'all', label: 'All Songs', count: getAllKnownTracksPool().length },
+    { id: 'liked', label: 'Liked', count: likedList.length },
+    { id: 'local', label: 'Local', count: localNorm.length },
+    { id: 'downloaded', label: 'Downloaded', count: dlList.length }
+  ];
+
   container.innerHTML = `
-    <div style="padding: 10px 0 20px 0;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 16px;">
+    <div class="m3-view-pad">
+      <div class="m3-view-header-row">
         <div>
-          <h1 style="font-size: 28px; font-weight: 800; margin-bottom: 4px;">Songs</h1>
-          <p style="color: var(--text-secondary); font-size: 13.5px;">${CATALOGUE_TRACKS.length} songs • 42 minutes total duration</p>
+          <h1 class="bc-screen-large-title m3-page-title" style="margin:0 0 4px 0;">Songs</h1>
+          <p class="m3-view-subtitle">${visibleTracks.length} ${visibleTracks.length === 1 ? 'song' : 'songs'} · ${escapeHTML(totalSummary)} total duration</p>
         </div>
-        <button class="btn-apple-primary" onclick="playTrackList(CATALOGUE_TRACKS, 0)" style="padding: 8px 18px;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
-          <span>Play All</span>
-        </button>
+        <div class="m3-view-header-actions">
+          <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-songs-play-all" ${visibleTracks.length === 0 ? 'disabled' : ''}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            <span>Play All</span>
+          </button>
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-songs-shuffle-all" ${visibleTracks.length === 0 ? 'disabled' : ''}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" y1="20" x2="21" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" y1="15" x2="21" y2="21"/><line x1="4" y1="4" x2="9" y2="9"/></svg>
+            <span>Shuffle</span>
+          </button>
+        </div>
       </div>
 
-      <div class="songs-table-container">
-        <div class="songs-table-header" style="grid-template-columns: 40px 1.8fr 1.2fr 1.2fr 80px 50px 50px;">
-          <span>#</span>
-          <span>Title</span>
-          <span>Artist</span>
-          <span>Album</span>
-          <span>Duration</span>
-          <span>Favorite</span>
-          <span>More</span>
+      <div class="m3-table-toolbar">
+        <div class="m3-split-pill" role="tablist">
+          ${tabs.map(tb => `
+            <button type="button" class="m3-split-pill-btn ${songsTableTab === tb.id ? 'active' : ''}" data-songs-tab="${tb.id}" role="tab" aria-selected="${songsTableTab === tb.id ? 'true' : 'false'}">
+              ${escapeHTML(tb.label)} <span class="m3-tab-count">${tb.count}</span>
+            </button>
+          `).join('')}
         </div>
-        ${CATALOGUE_TRACKS.map((t, idx) => `
-          <div class="song-row ${idx === currentIndex ? 'active' : ''}" onclick="playTrackList(CATALOGUE_TRACKS, ${idx})" style="grid-template-columns: 40px 1.8fr 1.2fr 1.2fr 80px 50px 50px;">
-            <span class="song-number">${idx === currentIndex && isPlaying ? '<svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor" style="vertical-align: middle;"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>' : idx + 1}</span>
-            <div class="song-title-cell">
-              <img src="${t.cover}" class="song-cell-thumb" alt="${t.title}">
-              <span class="song-title">${t.title}</span>
-            </div>
-            <span class="song-artist-cell">${t.artist}</span>
-            <span class="song-album-cell">${t.album}</span>
-            <span class="song-duration-cell">${formatTime(t.duration)}</span>
-            <div>
-              <button class="player-heart-btn ${lovedTrackIds.has(t.id) ? 'loved' : ''}" onclick="event.stopPropagation(); toggleTrackFavorite(event, '${t.id}')">
-                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
-                  <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
-                </svg>
-              </button>
-            </div>
-            <div>
-              <button class="song-more-btn" onclick="event.stopPropagation(); openSongMenu(event, CATALOGUE_TRACKS[${idx}])" title="More Actions">•••</button>
-            </div>
-          </div>
-        `).join('')}
+        <div class="m3-inline-filter-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="songs-table-filter-input" class="m3-inline-filter-input" placeholder="Filter songs, artists, albums…" value="${escapeHTML(songsTableFilter)}" autocomplete="off" />
+        </div>
       </div>
+
+      ${visibleTracks.length > 0 ? `
+        <div class="songs-table-container m3-songs-table">
+          <div class="songs-table-header m3-songs-cols">
+            <span class="m3-sort-col" data-sort-col="default">#</span>
+            <span class="m3-sort-col ${songsTableSortCol === 'title' ? 'is-sorted' : ''}" data-sort-col="title">Title${arrowFor('title')}</span>
+            <span class="m3-sort-col ${songsTableSortCol === 'artist' ? 'is-sorted' : ''}" data-sort-col="artist">Artist${arrowFor('artist')}</span>
+            <span class="m3-sort-col ${songsTableSortCol === 'album' ? 'is-sorted' : ''}" data-sort-col="album">Album${arrowFor('album')}</span>
+            <span class="m3-sort-col ${songsTableSortCol === 'rating' ? 'is-sorted' : ''}" data-sort-col="rating">Rating${arrowFor('rating')}</span>
+            <span class="m3-sort-col ${songsTableSortCol === 'duration' ? 'is-sorted' : ''}" data-sort-col="duration" style="text-align:right;">Duration${arrowFor('duration')}</span>
+            <span style="text-align:center;">Actions</span>
+          </div>
+          ${visibleTracks.map((t, idx) => {
+            const isActiveRow = activeKey && getTrackRatingKey(t) === activeKey;
+            const isLoved = lovedTrackIds.has(t.id);
+            const isDl = typeof isTrackDownloaded === 'function' ? isTrackDownloaded(t) : false;
+            const isLocal = Boolean(t.isLocal || (t.fileUrl && !t.videoId));
+            return `
+              <div class="song-row m3-songs-cols ${isActiveRow ? 'active' : ''}" data-song-row-idx="${idx}">
+                <span class="song-number">
+                  <span class="m3-row-num-text">${isActiveRow && isPlaying ? '<span class="m3-mini-eq" aria-hidden="true"><i></i><i></i><i></i></span>' : (idx + 1)}</span>
+                  <span class="m3-row-hover-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
+                </span>
+                <div class="song-title-cell">
+                  <img src="${escapeHTML(upscaleArtworkUrl(t.cover, t.videoId, 120))}" class="song-cell-thumb" alt="${escapeHTML(t.title || '')}" loading="lazy" onerror="this.src='../../assets/icon.png'">
+                  <div class="m3-song-title-wrap">
+                    <span class="song-title">${escapeHTML(t.title || 'Unknown Title')}</span>
+                    ${isLocal ? `<span class="m3-format-chip">${escapeHTML(t.ext || 'LOCAL')}</span>` : ''}
+                  </div>
+                </div>
+                <span class="song-artist-cell">${escapeHTML(t.artist || 'Unknown Artist')}</span>
+                <span class="song-album-cell">${escapeHTML(t.album || 'Single')}</span>
+                <div class="song-rating-cell">${buildStarRatingHTML(t, idx)}</div>
+                <span class="song-duration-cell" style="text-align:right;">${escapeHTML(t.durationStr || formatTime(t.duration || 0))}</span>
+                <div class="m3-row-actions">
+                  <button type="button" class="player-heart-btn ${isLoved ? 'loved' : ''}" data-row-like="${idx}" title="${isLoved ? 'Remove from Liked' : 'Like Song'}" aria-label="${isLoved ? 'Remove from Liked' : 'Like Song'}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="${isLoved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+                  </button>
+                  ${!isLocal ? `
+                    <button type="button" class="m3-row-icon-btn ${isDl ? 'is-downloaded' : ''}" data-row-dl="${idx}" title="${isDl ? 'Downloaded for offline' : 'Download for offline'}" aria-label="Download">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                  ` : ''}
+                  <button type="button" class="song-more-btn" data-row-more="${idx}" title="More options" aria-label="More options">•••</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : `
+        <div class="m3-empty-state">
+          <div class="m3-empty-badge">
+            <svg class="m3-empty-cookie" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+            <svg class="m3-empty-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+          </div>
+          <h3>No matching songs</h3>
+          <p>${songsTableTab === 'local' ? 'Scan a folder in Local Music to see your FLAC, MP3, WAV, and Opus files here.' : (songsTableTab === 'downloaded' ? 'Download any song for offline listening and it will show up here.' : 'Try clearing your filter or switching tabs.')}</p>
+        </div>
+      `}
     </div>
   `;
+
+  const qEl = (sel) => (typeof container.querySelector === 'function') ? container.querySelector(sel) : null;
+  const qAll = (sel) => (typeof container.querySelectorAll === 'function') ? container.querySelectorAll(sel) : [];
+
+  const btnPlayAll = qEl('#btn-songs-play-all');
+  if (btnPlayAll) btnPlayAll.onclick = () => { if (visibleTracks.length) playTrackList(visibleTracks, 0); };
+  const btnShufAll = qEl('#btn-songs-shuffle-all');
+  if (btnShufAll) btnShufAll.onclick = () => { if (visibleTracks.length) playTrackList(visibleTracks, 0, { shuffle: true }); };
+
+  qAll('[data-songs-tab]').forEach(btn => {
+    btn.onclick = () => {
+      songsTableTab = btn.getAttribute('data-songs-tab') || 'all';
+      renderSongsTableView(container);
+    };
+  });
+
+  const filterIn = qEl('#songs-table-filter-input');
+  if (filterIn) {
+    filterIn.oninput = (e) => {
+      const pos = filterIn.selectionStart || 0;
+      songsTableFilter = e.target.value;
+      renderSongsTableView(container);
+      const nextIn = qEl('#songs-table-filter-input');
+      if (nextIn) {
+        nextIn.focus();
+        try { nextIn.setSelectionRange(pos, pos); } catch {}
+      }
+    };
+  }
+
+  qAll('[data-sort-col]').forEach(hdr => {
+    hdr.onclick = () => {
+      const col = hdr.getAttribute('data-sort-col');
+      if (col === 'default') {
+        songsTableSortCol = 'default';
+        songsTableSortDir = 'asc';
+      } else if (songsTableSortCol === col) {
+        songsTableSortDir = songsTableSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        songsTableSortCol = col;
+        songsTableSortDir = (col === 'rating' || col === 'duration') ? 'desc' : 'asc';
+      }
+      renderSongsTableView(container);
+    };
+  });
+
+  bindStarRatingHandlers(container, (ref) => visibleTracks[Number(ref)]);
+
+  qAll('[data-song-row-idx]').forEach(row => {
+    const idx = Number(row.getAttribute('data-song-row-idx'));
+    const tr = visibleTracks[idx];
+    if (!tr) return;
+    attachTrackContextMenu(row, tr);
+    row.onclick = (e) => {
+      if (e.target && typeof e.target.closest === 'function' && e.target.closest('button, .m3-star-rating')) return;
+      playTrackList(visibleTracks, idx);
+    };
+  });
+
+  qAll('[data-row-like]').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const tr = visibleTracks[Number(btn.getAttribute('data-row-like'))];
+      if (!tr) return;
+      const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(tr) : null;
+      toggleTrackFavorite(e, ensured?.track?.id ?? tr.id);
+      renderSongsTableView(container);
+    };
+  });
+
+  qAll('[data-row-dl]').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const tr = visibleTracks[Number(btn.getAttribute('data-row-dl'))];
+      if (tr && typeof triggerTrackDownload === 'function') triggerTrackDownload(tr);
+    };
+  });
+
+  qAll('[data-row-more]').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const tr = visibleTracks[Number(btn.getAttribute('data-row-more'))];
+      if (tr) openSongMenu(e, tr);
+    };
+  });
 }
 
 function renderPlaylistsGridView(container) {
@@ -4426,28 +5304,46 @@ function renderLibraryView(container) {
   const sortedCustomPlaylists = sortItems(customPlaylists);
   const sortedAlbums = sortItems(liveLibraryAlbums);
   const sortedArtists = sortItems((liveLibraryArtists && liveLibraryArtists.length > 0) ? liveLibraryArtists : liveArtists);
+  const topRatedCount = getSmartPlaylistTracks('smart-top-rated').length;
+  const mostPlayedCount = getSmartPlaylistTracks('smart-most-played').length;
+  const libSnap = typeof getPeakRecapSnapshot === 'function' ? getPeakRecapSnapshot() : null;
+  const libMinutesLabel = formatHoursMinutes(libSnap ? libSnap.totalMinutes : 0, true);
+  const lq = (libraryInlineFilter || '').trim().toLowerCase();
+  const matchLib = (item) => !lq || String(item?.title || item?.name || '').toLowerCase().includes(lq) || String(item?.artist || item?.subtitle || '').toLowerCase().includes(lq);
+  const filtUserPlaylists = sortedUserPlaylists.filter(matchLib);
+  const filtCustomPlaylists = sortedCustomPlaylists.filter(matchLib);
+  const filtAlbums = sortedAlbums.filter(matchLib);
+  const filtArtists = sortedArtists.filter(matchLib);
 
   container.innerHTML = `
     <div style="padding: 6px 0 24px 0;">
-      <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 18px;">
-        <h1 class="bc-screen-large-title" style="margin:0;">Library</h1>
-        <span style="font-size: 12.5px; color: var(--text-secondary); font-weight: 600;">Sorted by ${escapeHTML(bcLibrarySortMode)}</span>
+      <div class="m3-view-header-row" style="margin-bottom: 18px;">
+        <h1 class="bc-screen-large-title m3-page-title" style="margin:0;">Library</h1>
+        <div class="m3-view-header-actions">
+          <div class="m3-inline-filter-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="library-inline-filter-input" class="m3-inline-filter-input" placeholder="Filter library…" value="${escapeHTML(libraryInlineFilter)}" autocomplete="off" />
+          </div>
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-lib-cycle-sort" title="Cycle sort order">
+            <span>Sort: ${escapeHTML(bcLibrarySortMode)}</span>
+          </button>
+        </div>
       </div>
 
       <!-- That's peak · 2026 Entry Banner -->
       ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('library', true) : ''}
 
-      <!-- BitChord Your Replay Mesh Feature Card (LibraryScreen.kt) -->
-      <div class="bc-replay-banner-card" id="bc-lib-replay-banner">
+      <!-- Replay & Listening Clock Feature Card -->
+      <div class="bc-replay-banner-card m3-replay-sage-banner" id="bc-lib-replay-banner">
         <div>
-          <span class="bc-mesh-card-kicker">YOUR LISTENING STATS</span>
-          <div class="bc-mesh-card-title" style="font-size: 24px;">Your Replay</div>
-          <div class="bc-mesh-card-sub">Minutes streamed, top artists, tracks &amp; albums</div>
+          <span class="bc-mesh-card-kicker">REAL STATS · 24H LISTENING CLOCK</span>
+          <div class="bc-mesh-card-title" style="font-size: 24px;">Replay &amp; Listening Clock</div>
+          <div class="bc-mesh-card-sub">${escapeHTML(libMinutesLabel)} listened · peak hour dial, streak, top artists &amp; tracks</div>
         </div>
-        <div class="bc-mesh-card-badge">Open Replay →</div>
+        <div class="bc-mesh-card-badge">Open Clock →</div>
       </div>
 
-      <!-- BitChord On Device Mesh Shelf (Downloads, Local Music, WebDAV, SMB, History) -->
+      <!-- On Device & Sources Shelf -->
       <div class="bc-section-header-row">
         <h2 class="bc-section-heading">On Device &amp; Sources</h2>
       </div>
@@ -4456,7 +5352,7 @@ function renderLibraryView(container) {
           <div>
             <span class="bc-mesh-card-kicker">OFFLINE</span>
             <div class="bc-mesh-card-title">Downloads</div>
-            <div class="bc-mesh-card-sub">${dlCount} saved tracks</div>
+            <div class="bc-mesh-card-sub">${dlCount} saved ${dlCount === 1 ? 'track' : 'tracks'}</div>
           </div>
           <span class="bc-mesh-card-badge">Music/Deja</span>
         </div>
@@ -4465,9 +5361,9 @@ function renderLibraryView(container) {
           <div>
             <span class="bc-mesh-card-kicker">DEVICE</span>
             <div class="bc-mesh-card-title">Local Music</div>
-            <div class="bc-mesh-card-sub">${localCount > 0 ? `${localCount} audio files` : 'FLAC · MP3 · WAV'}</div>
+            <div class="bc-mesh-card-sub">${localCount > 0 ? `${localCount} audio files` : 'FLAC · ALAC · MP3 · WAV'}</div>
           </div>
-          <span class="bc-mesh-card-badge">Folder Scan</span>
+          <span class="bc-mesh-card-badge">Browse Files</span>
         </div>
 
         <div class="bc-mesh-feature-card mesh-webdav" id="bc-lib-card-webdav">
@@ -4489,7 +5385,7 @@ function renderLibraryView(container) {
         </div>
       </div>
 
-      <!-- BitChord Playlists Section (+ New playlist tile first, Liked Music, Custom, YouTube Music) -->
+      <!-- Playlists Section -->
       <div class="bc-section-header-row" style="margin-top: 8px;">
         <h2 class="bc-section-heading">Playlists</h2>
         <span class="shelf-action" onclick="navigateTo('playlists')" style="cursor:pointer; color:var(--apple-accent); font-weight:600;">See All</span>
@@ -4501,41 +5397,59 @@ function renderLibraryView(container) {
         </div>
 
         <div class="apple-music-card" onclick="navigateToPlaylist('favorites')" style="cursor: pointer;">
-          <div class="card-thumb-wrapper">
+          <div class="card-thumb-wrapper m3-smart-thumb m3-smart-rose">
             <img src="${CATALOGUE_TRACKS[0]?.cover || '../../assets/icon.png'}" class="card-thumb track-card-img" alt="Liked Songs">
             <div class="card-play-btn">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                <polygon points="5 3 19 12 5 21 5 3"></polygon>
-              </svg>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
             </div>
           </div>
-          <div class="card-title">Liked Music</div>
-          <div class="card-subtitle">${lovedTrackIds.size || (liveLikedSongs && liveLikedSongs.length) || 0} songs • Auto-sync</div>
+          <div class="card-title">Liked Songs</div>
+          <div class="card-subtitle">${lovedTrackIds.size || (liveLikedSongs && liveLikedSongs.length) || 0} songs · Auto-sync</div>
         </div>
 
-        ${hasCustomPlaylists ? sortedCustomPlaylists.map(pl => `
+        <div class="apple-music-card" onclick="navigateToPlaylist('smart-top-rated')" style="cursor: pointer;">
+          <div class="card-thumb-wrapper m3-smart-thumb m3-smart-amber">
+            <img src="${escapeHTML(getSmartPlaylistTracks('smart-top-rated')[0]?.cover || CATALOGUE_TRACKS[2]?.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="Top Rated">
+            <div class="card-play-btn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            </div>
+            <span class="card-type-badge">SMART ★</span>
+          </div>
+          <div class="card-title">Top Rated</div>
+          <div class="card-subtitle">${topRatedCount} songs · 4★ and up</div>
+        </div>
+
+        <div class="apple-music-card" onclick="navigateToPlaylist('smart-most-played')" style="cursor: pointer;">
+          <div class="card-thumb-wrapper m3-smart-thumb m3-smart-lime">
+            <img src="${escapeHTML(getSmartPlaylistTracks('smart-most-played')[0]?.cover || CATALOGUE_TRACKS[3]?.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="Most Played">
+            <div class="card-play-btn">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
+            </div>
+            <span class="card-type-badge">SMART</span>
+          </div>
+          <div class="card-title">Most Played</div>
+          <div class="card-subtitle">${mostPlayedCount} songs · Heavy rotation</div>
+        </div>
+
+        ${hasCustomPlaylists ? filtCustomPlaylists.map(pl => `
           <div class="apple-music-card library-custom-pl-card" data-playlist-id="${escapeHTML(pl.id)}" style="cursor: pointer;">
             <div class="card-thumb-wrapper">
               <img src="${escapeHTML(pl.cover || CATALOGUE_TRACKS[1]?.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="${escapeHTML(pl.title)}" onerror="this.src='../../assets/icon.png'">
               <div class="card-play-btn">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
             </div>
             <div class="card-title">${escapeHTML(pl.title)}</div>
-            <div class="card-subtitle">${(pl.tracks && pl.tracks.length) || 0} songs • Custom</div>
+            <div class="card-subtitle">${(pl.tracks && pl.tracks.length) || 0} songs · Custom</div>
           </div>
         `).join('') : ''}
 
-        ${hasUserPlaylists ? sortedUserPlaylists.map(lp => `
+        ${hasUserPlaylists ? filtUserPlaylists.map(lp => `
           <div class="apple-music-card library-browse-card" data-browse-id="${escapeHTML(lp.browseId || '')}" data-title="${escapeHTML(lp.title || '')}" data-cover="${escapeHTML(lp.cover || '')}" data-subtitle="${escapeHTML(lp.subtitle || 'YouTube Music Playlist')}" style="cursor: pointer;">
             <div class="card-thumb-wrapper">
               <img src="${escapeHTML(lp.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="${escapeHTML(lp.title || '')}" onerror="this.src='../../assets/icon.png'">
               <div class="card-play-btn">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
             </div>
             <div class="card-title">${escapeHTML(lp.title || 'Playlist')}</div>
@@ -4545,10 +5459,10 @@ function renderLibraryView(container) {
       </div>
 
       ${!hasUserPlaylists ? `
-        <div style="background: rgba(255,255,255,0.03); border: 1px dashed rgba(255,255,255,0.12); border-radius: 16px; padding: 24px; text-align: center; margin-bottom: 32px;">
-          <p style="font-size: 15px; font-weight: 600; margin-bottom: 6px;">Sync Your YouTube Music Library</p>
-          <p style="font-size: 13px; color: var(--text-secondary); margin-bottom: 14px;">Sign in or refresh to load your personal YouTube Music playlists, albums, and liked tracks.</p>
-          <button class="btn-apple-primary" id="btn-library-sync-now">
+        <div class="m3-sync-callout">
+          <p class="m3-sync-callout-title">Sync Your YouTube Music Library</p>
+          <p class="m3-sync-callout-sub">Sign in or refresh to load your personal YouTube Music playlists, albums, and liked tracks.</p>
+          <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-library-sync-now">
             <span>Sync Library Now</span>
           </button>
         </div>
@@ -4560,20 +5474,18 @@ function renderLibraryView(container) {
         <span class="shelf-action" onclick="navigateTo('albums')" style="cursor:pointer; color:var(--apple-accent); font-weight:600;">See All</span>
       </div>
       <div class="card-grid" style="margin-bottom: 32px;">
-        ${hasAlbums ? sortedAlbums.map(alb => `
+        ${hasAlbums ? filtAlbums.map(alb => `
           <div class="apple-music-card library-browse-card" data-browse-id="${escapeHTML(alb.browseId || '')}" data-title="${escapeHTML(alb.title || '')}" data-cover="${escapeHTML(alb.cover || '')}" data-subtitle="${escapeHTML(alb.subtitle || 'Album')}" style="cursor: pointer;">
             <div class="card-thumb-wrapper">
               <img src="${escapeHTML(alb.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="${escapeHTML(alb.title || '')}" onerror="this.src='../../assets/icon.png'">
               <div class="card-play-btn">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
-                  <polygon points="5 3 19 12 5 21 5 3"></polygon>
-                </svg>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
             </div>
             <div class="card-title">${escapeHTML(alb.title || 'Album')}</div>
             <div class="card-subtitle">${escapeHTML(alb.subtitle || 'Album')}</div>
           </div>
-        `).join('') : renderCardGridHTML(CATALOGUE_TRACKS.slice(0, 6))}
+        `).join('') : renderCardGridHTML(CATALOGUE_TRACKS.slice(0, 6).filter(matchLib))}
       </div>
 
       <!-- Artists Section -->
@@ -4583,7 +5495,7 @@ function renderLibraryView(container) {
           <span class="shelf-action" onclick="navigateTo('artists')" style="cursor:pointer; color:var(--apple-accent); font-weight:600;">See All</span>
         </div>
         <div class="artists-grid" style="margin-bottom: 24px;">
-          ${sortedArtists.slice(0, 8).map((art, idx) => `
+          ${filtArtists.slice(0, 8).map((art, idx) => `
             <div class="artist-card bc-lib-artist-card" data-artist-idx="${idx}" style="cursor:pointer;">
               <img src="${escapeHTML(art.cover || '../../assets/icon.png')}" class="artist-avatar" alt="${escapeHTML(art.title || art.name || '')}" onerror="this.src='../../assets/icon.png'">
               <div class="artist-card-name">${escapeHTML(art.title || art.name || 'Artist')}</div>
@@ -4598,6 +5510,28 @@ function renderLibraryView(container) {
   if (typeof hydratePeakEntryBanners === 'function') {
     hydratePeakEntryBanners(container);
   }
+  const libQ = (sel) => (typeof container.querySelector === 'function') ? container.querySelector(sel) : null;
+  const libFilterIn = libQ('#library-inline-filter-input');
+  if (libFilterIn) {
+    libFilterIn.oninput = (e) => {
+      const pos = libFilterIn.selectionStart || 0;
+      libraryInlineFilter = e.target.value;
+      renderLibraryView(container);
+      const nextIn = libQ('#library-inline-filter-input');
+      if (nextIn) {
+        nextIn.focus();
+        try { nextIn.setSelectionRange(pos, pos); } catch {}
+      }
+    };
+  }
+  const btnCycleSort = libQ('#btn-lib-cycle-sort');
+  if (btnCycleSort) {
+    btnCycleSort.onclick = () => {
+      const modes = ['Recently Added', 'Title A–Z', 'Artist A–Z'];
+      bcLibrarySortMode = modes[(modes.indexOf(bcLibrarySortMode) + 1) % modes.length];
+      renderLibraryView(container);
+    };
+  }
   const replayBanner = document.getElementById('bc-lib-replay-banner');
   if (replayBanner) {
     replayBanner.onclick = () => navigateTo('replay');
@@ -4608,13 +5542,7 @@ function renderLibraryView(container) {
 
   const localCard = document.getElementById('bc-lib-card-local');
   if (localCard) {
-    localCard.onclick = () => {
-      if (typeof openLocalMusicBrowserSubModal === 'function') {
-        openLocalMusicBrowserSubModal();
-      } else {
-        navigateTo('songs');
-      }
-    };
+    localCard.onclick = () => navigateTo('local-music');
   }
 
   const webdavCard = document.getElementById('bc-lib-card-webdav');
@@ -4672,9 +5600,29 @@ function renderSearchTabView(container) {
     return;
   }
 
+  const persistedRecent = loadRecentSearchesFromStorage();
+  if (persistedRecent.length > 0 && bcRecentSearches.length === 5 && bcRecentSearches[0] === 'The Weeknd') {
+    bcRecentSearches = persistedRecent;
+  }
+
+  const searchFilterOpts = [
+    { id: 'ALL', label: 'All' },
+    { id: 'SONGS', label: 'Songs' },
+    { id: 'VIDEOS', label: 'Videos' },
+    { id: 'ALBUMS', label: 'Albums' },
+    { id: 'ARTISTS', label: 'Artists' },
+    { id: 'PLAYLISTS', label: 'Playlists' }
+  ];
+
   container.innerHTML = `
     <div style="padding: 6px 0 24px 0;">
-      <h1 class="bc-screen-large-title">Search</h1>
+      <div class="m3-view-header-row" style="margin-bottom: 14px;">
+        <h1 class="bc-screen-large-title m3-page-title" style="margin:0;">Search</h1>
+        <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-search-open-palette" title="Open Command Palette">
+          <span>Quick Jump</span>
+          <kbd class="m3-kbd-chip">Ctrl+K</kbd>
+        </button>
+      </div>
 
       <div class="bc-search-page-field-wrap">
         <div class="bc-search-page-pill">
@@ -4682,24 +5630,30 @@ function renderSearchTabView(container) {
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
           </svg>
-          <input type="text" id="bc-search-page-input" class="bc-search-page-input" placeholder="Artists, Songs, Lyrics, and More" value="${escapeHTML(searchQuery)}" autocomplete="off" />
+          <input type="text" id="bc-search-page-input" class="bc-search-page-input" placeholder="Search songs, artists, albums, lyrics, or local files…" value="${escapeHTML(searchQuery)}" autocomplete="off" />
         </div>
+      </div>
+
+      <div class="search-filters-bar" style="margin: 12px 0 22px 0;">
+        ${searchFilterOpts.map(f => `
+          <button type="button" class="search-filter-pill ${activeSearchFilter === f.id ? 'active' : ''}" data-search-tab-filter="${f.id}">${f.label}</button>
+        `).join('')}
       </div>
 
       ${bcRecentSearches.length > 0 ? `
         <div class="bc-recent-searches-header">
           <span class="bc-recent-searches-title">Recent Searches</span>
-          <button class="bc-recent-searches-clear" id="bc-clear-recent-searches">Clear</button>
+          <button type="button" class="bc-recent-searches-clear" id="bc-clear-recent-searches">Clear</button>
         </div>
-        <div style="display:flex; flex-direction:column; gap:2px; margin-bottom:28px;">
+        <div class="m3-recent-chips-wrap">
           ${bcRecentSearches.map((term, idx) => `
-            <div class="bc-recent-search-row" data-recent-term="${escapeHTML(term)}">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-secondary); flex-shrink:0;">
+            <div class="m3-recent-chip bc-recent-search-row" data-recent-term="${escapeHTML(term)}">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color:var(--text-secondary); flex-shrink:0;">
                 <circle cx="12" cy="12" r="9"></circle>
                 <polyline points="12 7 12 12 15 15"></polyline>
               </svg>
               <span class="bc-recent-search-text">${escapeHTML(term)}</span>
-              <button class="bc-recent-search-remove" data-remove-recent="${idx}" title="Remove">✕</button>
+              <button type="button" class="bc-recent-search-remove" data-remove-recent="${idx}" title="Remove" aria-label="Remove">✕</button>
             </div>
           `).join('')}
         </div>
@@ -4708,7 +5662,7 @@ function renderSearchTabView(container) {
       <div class="bc-section-header-row">
         <h2 class="bc-section-heading">Browse Categories</h2>
       </div>
-      <div class="bc-moods-grid">
+      <div class="bc-moods-grid moods-genres-grid">
         ${['Pop', 'Hip-Hop', 'Synthwave', 'R&B & Soul', 'Rock', 'Electronic', 'Indie', 'Lo-Fi Chill'].map((cat, idx) => {
           const bgColor = BITCHORD_MOOD_COLORS[idx % BITCHORD_MOOD_COLORS.length];
           const sleeveArt = CATALOGUE_TRACKS[idx % CATALOGUE_TRACKS.length]?.cover || '../../assets/icon.png';
@@ -4726,6 +5680,14 @@ function renderSearchTabView(container) {
   const getById = (id) => (typeof document !== 'undefined' && typeof document.getElementById === 'function')
     ? document.getElementById(id)
     : null;
+  const palBtn = getById('btn-search-open-palette');
+  if (palBtn) palBtn.onclick = () => { if (typeof openCommandPalette === 'function') openCommandPalette(); };
+  container.querySelectorAll('[data-search-tab-filter]').forEach(btn => {
+    btn.onclick = () => {
+      activeSearchFilter = btn.getAttribute('data-search-tab-filter') || 'ALL';
+      container.querySelectorAll('[data-search-tab-filter]').forEach(b => b.classList.toggle('active', b === btn));
+    };
+  });
   const pageInput = getById('bc-search-page-input');
   if (pageInput) {
     pageInput.addEventListener('keydown', (e) => {
@@ -4734,6 +5696,7 @@ function renderSearchTabView(container) {
         if (!bcRecentSearches.includes(val)) {
           bcRecentSearches.unshift(val);
           if (bcRecentSearches.length > 8) bcRecentSearches.pop();
+          saveRecentSearchesToStorage();
         }
         searchQuery = val;
         const hiddenInput = getById('apple-search-input');
@@ -4756,6 +5719,7 @@ function renderSearchTabView(container) {
   if (clearBtn) {
     clearBtn.onclick = () => {
       bcRecentSearches = [];
+      saveRecentSearchesToStorage();
       renderSearchTabView(container);
     };
   }
@@ -4778,6 +5742,7 @@ function renderSearchTabView(container) {
       e.stopPropagation();
       const idx = parseInt(btn.getAttribute('data-remove-recent'), 10);
       bcRecentSearches.splice(idx, 1);
+      saveRecentSearchesToStorage();
       renderSearchTabView(container);
     };
   });
@@ -4836,9 +5801,21 @@ function renderSinglePlaylistView(container, playlistId) {
   if (playlistId === 'favorites') {
     tracks = getLikedSongsTrackList();
     title = 'Liked Songs';
-    desc = 'All your favorite songs gathered in one place. Synced with your Google & Deja library.';
+    desc = 'All your favorite tracks gathered in one place. Synced with your YouTube Music & Deja library.';
     tag = 'PERSONAL FAVORITES';
     if (tracks.length > 0) cover = tracks[0].cover;
+  } else if (playlistId === 'smart-top-rated') {
+    tracks = getSmartPlaylistTracks('smart-top-rated');
+    title = 'Top Rated';
+    desc = 'Every track you have rated 4 or 5 stars across YouTube Music and local files.';
+    tag = 'SMART PLAYLIST';
+    cover = tracks[0]?.cover || CATALOGUE_TRACKS[2]?.cover || '../../assets/icon.png';
+  } else if (playlistId === 'smart-most-played') {
+    tracks = getSmartPlaylistTracks('smart-most-played');
+    title = 'Most Played';
+    desc = 'Ranked automatically by real listening time in your Deja library.';
+    tag = 'SMART PLAYLIST';
+    cover = tracks[0]?.cover || CATALOGUE_TRACKS[3]?.cover || '../../assets/icon.png';
   } else if (playlistId && playlistId.startsWith('custom-')) {
     customPl = customPlaylists.find(p => p.id === playlistId);
     if (customPl) {
@@ -4851,23 +5828,29 @@ function renderSinglePlaylistView(container, playlistId) {
     }
   }
 
+  const totalDurLabel = formatDurationSummary(tracks);
+  const emptyHint = playlistId === 'smart-top-rated'
+    ? 'Click the 4th or 5th star on any song in Songs or the right-click menu to build your Top Rated collection.'
+    : 'Add tracks from Songs, Home, or Search by right-clicking any track or using the (•••) menu.';
+
   container.innerHTML = `
     <div style="padding: 10px 0 20px 0;">
-      <div class="category-hero">
-        <img src="${cover}" class="category-hero-cover" alt="${escapeHTML(title)}" onerror="this.src='../../assets/icon.png'">
+      <div class="category-hero m3-detail-hero">
+        <img src="${escapeHTML(cover)}" class="category-hero-cover" alt="${escapeHTML(title)}" onerror="this.src='../../assets/icon.png'">
         <div class="category-hero-details">
           <span class="category-hero-tag">${tag}</span>
           <h1 class="category-hero-title">${escapeHTML(title)}</h1>
           <p class="category-hero-desc">${escapeHTML(desc)}</p>
+          <p class="m3-detail-meta">${tracks.length} ${tracks.length === 1 ? 'song' : 'songs'} · ${escapeHTML(totalDurLabel)}</p>
           <div class="category-hero-actions">
             ${tracks.length > 0 ? `
-              <button class="btn-apple-primary" id="btn-play-single-playlist">
+              <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-play-single-playlist">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor">
                   <polygon points="5 3 19 12 5 21 5 3"></polygon>
                 </svg>
                 <span>Play</span>
               </button>
-              <button class="btn-apple-secondary" id="btn-shuffle-single-playlist">
+              <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-shuffle-single-playlist">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="16 3 21 3 21 8"></polyline>
                   <line x1="4" y1="20" x2="21" y2="3"></line>
@@ -4879,7 +5862,7 @@ function renderSinglePlaylistView(container, playlistId) {
               </button>
             ` : ''}
             ${isCustom ? `
-              <button class="btn-apple-secondary btn-delete-playlist" id="btn-delete-this-playlist" title="Delete custom playlist">
+              <button type="button" class="btn-apple-secondary m3-squish-btn btn-delete-playlist" id="btn-delete-this-playlist" title="Delete custom playlist">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                   <polyline points="3 6 5 6 21 6"></polyline>
                   <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
@@ -4892,49 +5875,59 @@ function renderSinglePlaylistView(container, playlistId) {
       </div>
 
       ${tracks.length > 0 ? `
-        <div class="songs-table-container">
-          <div class="songs-table-header" style="grid-template-columns: 40px 1.8fr 1.2fr 1.2fr 80px 50px 50px;">
+        <div class="songs-table-container m3-songs-table">
+          <div class="songs-table-header m3-songs-cols">
             <span>#</span>
             <span>Title</span>
             <span>Artist</span>
             <span>Album</span>
-            <span>Duration</span>
-            <span>Favorite</span>
-            <span>More</span>
+            <span>Rating</span>
+            <span style="text-align:right;">Duration</span>
+            <span style="text-align:center;">Actions</span>
           </div>
           ${tracks.map((t, idx) => {
             const isLoved = lovedTrackIds.has(t.id);
+            const isDl = typeof isTrackDownloaded === 'function' ? isTrackDownloaded(t) : false;
+            const isLocal = Boolean(t.isLocal || (t.fileUrl && !t.videoId));
             return `
-              <div class="song-row" id="pl-track-${idx}" style="grid-template-columns: 40px 1.8fr 1.2fr 1.2fr 80px 50px 50px;">
-                <span class="song-number">${idx + 1}</span>
+              <div class="song-row m3-songs-cols" id="pl-track-${idx}">
+                <span class="song-number">
+                  <span class="m3-row-num-text">${idx + 1}</span>
+                  <span class="m3-row-hover-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
+                </span>
                 <div class="song-title-cell">
-                  <img src="${escapeHTML(t.cover || '../../assets/icon.png')}" class="song-cell-thumb" alt="${escapeHTML(t.title)}" onerror="this.src='../../assets/icon.png'">
+                  <img src="${escapeHTML(upscaleArtworkUrl(t.cover, t.videoId, 120))}" class="song-cell-thumb" alt="${escapeHTML(t.title)}" onerror="this.src='../../assets/icon.png'">
                   <span class="song-title">${escapeHTML(t.title)}</span>
                 </div>
                 <span class="song-artist-cell">${escapeHTML(t.artist)}</span>
                 <span class="song-album-cell">${escapeHTML(t.album || title)}</span>
-                <span class="song-duration-cell">${escapeHTML(t.durationStr || formatTime(t.duration))}</span>
-                <div>
-                  <button class="player-heart-btn ${isLoved ? 'loved' : ''}" onclick="event.stopPropagation(); toggleTrackFavorite(event, '${t.id}')">
-                    <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2">
+                <div class="song-rating-cell">${buildStarRatingHTML(t, idx)}</div>
+                <span class="song-duration-cell" style="text-align:right;">${escapeHTML(t.durationStr || formatTime(t.duration))}</span>
+                <div class="m3-row-actions">
+                  <button type="button" class="player-heart-btn ${isLoved ? 'loved' : ''}" data-pl-like="${idx}" title="${isLoved ? 'Remove from Liked' : 'Like Song'}">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="${isLoved ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
                       <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
                     </svg>
                   </button>
-                </div>
-                <div>
-                  <button class="song-more-btn" id="btn-more-pl-${idx}" title="More Actions">•••</button>
+                  ${!isLocal ? `
+                    <button type="button" class="m3-row-icon-btn ${isDl ? 'is-downloaded' : ''}" data-pl-dl="${idx}" title="${isDl ? 'Downloaded' : 'Download for offline'}">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    </button>
+                  ` : ''}
+                  <button type="button" class="song-more-btn" id="btn-more-pl-${idx}" title="More Actions">•••</button>
                 </div>
               </div>
             `;
           }).join('')}
         </div>
       ` : `
-        <div style="text-align: center; padding: 48px 20px; color: var(--text-secondary);">
-          <div style="display:flex; justify-content:center; margin-bottom: 12px; opacity:0.4;">
-            <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        <div class="m3-empty-state">
+          <div class="m3-empty-badge">
+            <svg class="m3-empty-cookie" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+            <svg class="m3-empty-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
           </div>
-          <h3 style="font-size: 17px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">This playlist is empty</h3>
-          <p style="font-size: 13.5px; max-width: 400px; margin: 0 auto;">Add tracks from the Songs view, Listen Now, or search results by clicking the (•••) menu on any song.</p>
+          <h3>This playlist is empty</h3>
+          <p>${escapeHTML(emptyHint)}</p>
         </div>
       `}
     </div>
@@ -4942,15 +5935,37 @@ function renderSinglePlaylistView(container, playlistId) {
 
   // Attach event handlers
   if (tracks.length > 0) {
+    bindStarRatingHandlers(container, (ref) => tracks[Number(ref)]);
     tracks.forEach((t, idx) => {
       const row = document.getElementById(`pl-track-${idx}`);
       if (row) {
-        row.onclick = () => playTrackList(tracks, idx);
+        attachTrackContextMenu(row, t, playlistId);
+        row.onclick = (e) => {
+          if (e.target.closest('button, .m3-star-rating')) return;
+          playTrackList(tracks, idx);
+        };
       }
       const moreBtn = document.getElementById(`btn-more-pl-${idx}`);
       if (moreBtn) {
         moreBtn.onclick = (e) => openSongMenu(e, t, playlistId);
       }
+    });
+    container.querySelectorAll('[data-pl-like]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const tr = tracks[Number(btn.getAttribute('data-pl-like'))];
+        if (!tr) return;
+        const ensured = typeof ensureCatalogueTrack === 'function' ? ensureCatalogueTrack(tr) : null;
+        toggleTrackFavorite(e, ensured?.track?.id ?? tr.id);
+        renderSinglePlaylistView(container, playlistId);
+      };
+    });
+    container.querySelectorAll('[data-pl-dl]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const tr = tracks[Number(btn.getAttribute('data-pl-dl'))];
+        if (tr && typeof triggerTrackDownload === 'function') triggerTrackDownload(tr);
+      };
     });
 
     const btnPlay = document.getElementById('btn-play-single-playlist');
@@ -4976,6 +5991,8 @@ function shufflePlayPlaylist(playlistId) {
   let tracks = [];
   if (playlistId === 'favorites') {
     tracks = getLikedSongsTrackList();
+  } else if (playlistId === 'smart-top-rated' || playlistId === 'smart-most-played') {
+    tracks = getSmartPlaylistTracks(playlistId);
   } else if (playlistId && playlistId.startsWith('custom-')) {
     const pl = customPlaylists.find(p => p.id === playlistId);
     if (pl && pl.tracks && pl.tracks.length > 0) {
@@ -5335,18 +6352,19 @@ function renderSearchResultsView(container) {
 function renderCardGridHTML(tracksList) {
   return tracksList.map(t => {
     const idx = CATALOGUE_TRACKS.findIndex(x => x.id === t.id || (t.videoId && x.videoId === t.videoId));
+    const safeIdx = idx >= 0 ? idx : 0;
     return `
-      <div class="apple-music-card" onclick="selectTrack(${idx >= 0 ? idx : 0})">
+      <div class="apple-music-card" data-cat-idx="${safeIdx}" onclick="selectTrack(${safeIdx})">
         <div class="card-thumb-wrapper">
-          <img src="${t.cover}" class="card-thumb track-card-img" alt="${t.title}" loading="lazy" decoding="async">
+          <img src="${escapeHTML(t.cover || '../../assets/icon.png')}" class="card-thumb track-card-img" alt="${escapeHTML(t.title || '')}" loading="lazy" decoding="async" onerror="this.src='../../assets/icon.png'">
           <div class="card-play-btn">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
               <polygon points="5 3 19 12 5 21 5 3"></polygon>
             </svg>
           </div>
         </div>
-        <div class="card-title">${t.title}</div>
-        <div class="card-subtitle">${t.artist}</div>
+        <div class="card-title">${escapeHTML(t.title || '')}</div>
+        <div class="card-subtitle">${escapeHTML(t.artist || '')}</div>
       </div>
     `;
   }).join('');
@@ -5593,6 +6611,11 @@ function loadTrack(idx, skipNotify = false) {
   if (artEl) artEl.src = barCover;
   if (expandedTitle) expandedTitle.innerText = track.title;
   if (expandedArtist) expandedArtist.innerText = `${track.artist} • ${track.album}`;
+  const expRatingRow = typeof document.getElementById === 'function' ? document.getElementById('exp-rating-row') : null;
+  if (expRatingRow && typeof buildStarRatingHTML === 'function') {
+    expRatingRow.innerHTML = buildStarRatingHTML(track, 'exp');
+    bindStarRatingHandlers(expRatingRow, () => track);
+  }
   if (expandedArtwork) {
     expandedArtwork.onerror = () => {
       if (track.videoId && !expandedArtwork.src.includes('hqdefault.jpg')) {
@@ -5652,9 +6675,10 @@ function applyDynamicMeshAura(track) {
   const p = track.palette;
   if (!p) return;
 
-  // Update Expanded Aura
+  // Update Expanded Aura & dynamic Now Playing accent vars
   const previewAura = document.getElementById('preview-ambient-aura');
   const previewArtBlur = document.getElementById('preview-ambient-art-blur');
+  const expViewEl = document.getElementById('expanded-player-view');
   if (previewAura) {
     previewAura.style.setProperty('--deja-aura-c1', p.c1);
     previewAura.style.setProperty('--deja-aura-c2', p.c2);
@@ -5663,6 +6687,20 @@ function applyDynamicMeshAura(track) {
     previewAura.style.setProperty('--deja-aura-r', String(p.primaryR));
     previewAura.style.setProperty('--deja-aura-g', String(p.primaryG));
     previewAura.style.setProperty('--deja-aura-b', String(p.primaryB));
+  }
+  if (expViewEl && expViewEl.style && typeof expViewEl.style.setProperty === 'function') {
+    expViewEl.style.setProperty('--deja-aura-r', String(p.primaryR));
+    expViewEl.style.setProperty('--deja-aura-g', String(p.primaryG));
+    expViewEl.style.setProperty('--deja-aura-b', String(p.primaryB));
+  }
+  if (typeof document !== 'undefined' && document.body && document.body.style) {
+    if (typeof bitchordSettings !== 'undefined' && bitchordSettings.dynamicArtworkSeed && Number.isFinite(Number(p.primaryR))) {
+      if (typeof document.body.style.setProperty === 'function') {
+        document.body.style.setProperty('--seed', `rgb(${p.primaryR}, ${p.primaryG}, ${p.primaryB})`);
+      }
+    } else if (typeof document.body.style.removeProperty === 'function') {
+      document.body.style.removeProperty('--seed');
+    }
   }
   if (previewArtBlur) {
     previewArtBlur.style.backgroundImage = `url('${track.cover}')`;
@@ -6377,6 +7415,7 @@ function renderPreviewQueue() {
           <div class="deja-queue-item-artist">${escapeHTML(t.artist)}</div>
         </div>
         <div class="deja-queue-item-duration">${escapeHTML(t.durationStr || formatTime(t.duration))}</div>
+        ${!isCurrent ? `<button type="button" class="m3-queue-remove-btn" data-queue-remove="${idx}" title="Remove from queue" aria-label="Remove from queue">✕</button>` : ''}
       </div>
     `;
   }).join('');
@@ -6386,17 +7425,45 @@ function renderPreviewQueue() {
     currentQueue.forEach((t, idx) => {
       const itemEl = document.getElementById(`queue-item-${idx}`);
       if (itemEl) {
-        itemEl.onclick = () => selectQueueTrack(idx);
+        attachTrackContextMenu(itemEl, t);
+        itemEl.onclick = (e) => {
+          if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('[data-queue-remove]')) return;
+          selectQueueTrack(idx);
+        };
       }
     });
+    if (typeof queueBody.querySelectorAll === 'function') {
+      queueBody.querySelectorAll('[data-queue-remove]').forEach(btn => {
+        btn.onclick = (e) => {
+          e.stopPropagation();
+          const rmIdx = Number(btn.getAttribute('data-queue-remove'));
+          if (Array.isArray(userQueue) && rmIdx >= 0 && rmIdx < userQueue.length) {
+            userQueue.splice(rmIdx, 1);
+            renderPreviewQueue();
+          }
+        };
+      });
+    }
   }
 
   if (inlineQueueBody) {
     inlineQueueBody.innerHTML = queueHtml.replace(/id="queue-item-/g, 'id="inline-queue-item-');
     inlineQueueBody.querySelectorAll('[data-queue-idx]').forEach(el => {
-      el.onclick = () => {
-        const idx = parseInt(el.getAttribute('data-queue-idx'), 10);
+      const idx = parseInt(el.getAttribute('data-queue-idx'), 10);
+      if (currentQueue[idx]) attachTrackContextMenu(el, currentQueue[idx]);
+      el.onclick = (e) => {
+        if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('[data-queue-remove]')) return;
         selectQueueTrack(idx);
+      };
+    });
+    inlineQueueBody.querySelectorAll('[data-queue-remove]').forEach(btn => {
+      btn.onclick = (e) => {
+        e.stopPropagation();
+        const rmIdx = Number(btn.getAttribute('data-queue-remove'));
+        if (Array.isArray(userQueue) && rmIdx >= 0 && rmIdx < userQueue.length) {
+          userQueue.splice(rmIdx, 1);
+          renderPreviewQueue();
+        }
       };
     });
   }
@@ -6728,6 +7795,12 @@ function toggleShuffle() {
     }
   });
 
+  const expShuffleMirror = typeof document.getElementById === 'function' ? document.getElementById('exp-btn-shuffle-mirror') : null;
+  if (expShuffleMirror && expShuffleMirror.classList) {
+    expShuffleMirror.classList.toggle('active', isShuffle);
+    expShuffleMirror.title = isShuffle ? 'Shuffle On' : 'Shuffle Off';
+  }
+
   const pool = (userQueue && userQueue.length > 0) ? userQueue : [...CATALOGUE_TRACKS];
   const currentTrack = CATALOGUE_TRACKS[currentIndex];
 
@@ -6790,6 +7863,13 @@ function toggleRepeat() {
       <text x="12" y="15.5" font-size="9" font-weight="900" font-family="-apple-system, BlinkMacSystemFont, sans-serif" text-anchor="middle" fill="currentColor" stroke="none">1</text>
     </svg>
   `;
+
+  const expRepeatMirror = typeof document.getElementById === 'function' ? document.getElementById('exp-btn-repeat-mirror') : null;
+  if (expRepeatMirror && expRepeatMirror.classList) {
+    expRepeatMirror.classList.toggle('active', repeatMode !== 'off');
+    expRepeatMirror.innerHTML = repeatMode === 'one' ? repeatOneSvg : repeatAllSvg;
+    expRepeatMirror.title = repeatMode === 'one' ? 'Repeat One' : (repeatMode === 'all' ? 'Repeat All' : 'Repeat Off');
+  }
 
   [btn, expBtn].forEach(b => {
     if (!b) return;
@@ -7113,8 +8193,8 @@ function updateProgress() {
     const expTotalEl = document.getElementById('exp-time-total');
     const expFillEl = document.getElementById('exp-scrubber-fill');
     const expKnobEl = document.getElementById('exp-scrubber-knob');
-    if (expCurEl && timeStr !== _lastRenderedTimeStr) expCurEl.innerText = timeStr;
-    if (expTotalEl && remainingStr !== _lastRenderedRemStr) expTotalEl.innerText = remainingStr;
+    if (expCurEl && expCurEl.innerText !== timeStr) expCurEl.innerText = timeStr;
+    if (expTotalEl && expTotalEl.innerText !== remainingStr) expTotalEl.innerText = remainingStr;
     if (expFillEl && expFillEl.style.width !== pctStr) expFillEl.style.width = pctStr;
     if (expKnobEl && expKnobEl.style.left !== pctStr) expKnobEl.style.left = pctStr;
     _lastRenderedRemStr = remainingStr;
@@ -7483,8 +8563,27 @@ function toggleNowPlayingLyrics() {
   }
 }
 
+function syncRightPanelBodyClass() {
+  if (typeof document === 'undefined' || !document.body) return;
+  const lyricsDrawer = document.getElementById('apple-lyrics-drawer');
+  const queueDrawer = document.getElementById('apple-queue-drawer');
+  const isLyricsOpen = Boolean(lyricsDrawer && lyricsDrawer.classList && (lyricsDrawer.classList.contains('visible') || lyricsDrawer.classList.contains('active')));
+  const isQueueOpen = Boolean(queueDrawer && queueDrawer.classList && (queueDrawer.classList.contains('visible') || queueDrawer.classList.contains('active')));
+  if (document.body.classList && typeof document.body.classList.toggle === 'function') {
+    document.body.classList.toggle('deja-right-panel-open', isLyricsOpen || isQueueOpen);
+  }
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-drawer-tab]').forEach(tab => {
+      const kind = tab.getAttribute('data-drawer-tab');
+      if (tab.classList) {
+        tab.classList.toggle('active', (kind === 'lyrics' && isLyricsOpen) || (kind === 'queue' && isQueueOpen));
+      }
+    });
+  }
+}
+
 /**
- * Opens the Apple Music Synced Lyrics Drawer smoothly
+ * Opens the Synced Lyrics Drawer / docked right panel smoothly
  */
 function openLyricsDrawer() {
   if (typeof document === 'undefined') return;
@@ -7507,8 +8606,19 @@ function openLyricsDrawer() {
   if (queueDrawer && (queueDrawer.classList.contains('visible') || queueDrawer.classList.contains('active'))) {
     queueDrawer.classList.remove('visible', 'active');
     const btnQueuePanel = document.getElementById('btn-queue-panel');
-    if (btnQueuePanel) btnQueuePanel.classList.remove('active');
+    if (btnQueuePanel) {
+      btnQueuePanel.classList.remove('active');
+      btnQueuePanel.style.color = '';
+    }
+    const expBtnQueue = document.getElementById('exp-btn-queue') || (typeof document.querySelector === 'function' ? document.querySelector('.exp-queue-btn') : null);
+    if (expBtnQueue) {
+      expBtnQueue.classList.remove('active');
+      expBtnQueue.style.color = '';
+      expBtnQueue.style.backgroundColor = '';
+    }
   }
+
+  syncRightPanelBodyClass();
 
   const track = CATALOGUE_TRACKS[currentIndex];
   if (track) {
@@ -7522,7 +8632,7 @@ function openLyricsDrawer() {
 }
 
 /**
- * Closes and dismisses the Apple Music Synced Lyrics Drawer immediately & cleanly
+ * Closes and dismisses the Synced Lyrics Drawer immediately & cleanly
  */
 function closeLyricsDrawer() {
   if (typeof document === 'undefined') return;
@@ -7539,6 +8649,7 @@ function closeLyricsDrawer() {
   }
   if (btnToggleLyrics) btnToggleLyrics.classList.remove('active');
   if (btnLyricsPanel) btnLyricsPanel.classList.remove('active');
+  syncRightPanelBodyClass();
 }
 
 /**
@@ -7602,6 +8713,7 @@ function toggleQueue(e) {
     }
     renderPreviewQueue();
   }
+  syncRightPanelBodyClass();
 }
 
 function openQueueDrawer() {
@@ -7630,6 +8742,7 @@ function closeQueueDrawer() {
     expBtnQueue.style.color = '';
     expBtnQueue.style.backgroundColor = '';
   }
+  syncRightPanelBodyClass();
 }
 
 if (typeof window !== 'undefined') {
@@ -7837,6 +8950,58 @@ function notifyTrackState() {
 }
 
 // ==========================================
+// 10-Band Graphic EQ Presets (separate from legacy 5-band EQ_PRESETS contract)
+const GRAPHIC_EQ_FREQS_10 = [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000];
+const GRAPHIC_EQ_PRESETS_10 = {
+  'Flat':             [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  'Bass Boost':       [6, 5, 4, 2, 0, 0, 0, 1, 1, 2],
+  'Rock':             [4, 3, 1, -1, -2, 0, 2, 4, 4, 3],
+  'Pop':              [-1, 1, 3, 4, 2, 0, -1, 1, 2, 3],
+  'Electronic':       [5, 4, 2, 0, -2, 1, 0, 3, 5, 5],
+  'Jazz':             [2, 2, 1, 2, -1, -1, 0, 2, 3, 3],
+  'Classical':        [3, 2, 1, 0, 0, 0, -1, 1, 2, 4],
+  'Vocal Clarity':    [-2, -2, -1, 1, 3, 4, 4, 2, 1, 0],
+  'Late Night':       [3, 2, 1, 0, -1, -1, 0, -1, -2, -3],
+  'Studio Reference': [1, 0.5, 0, 0, 0, 0, 0, 0.5, 1, 1]
+};
+let eq10Filters = [];
+
+function applyPlaybackSpeed(rate) {
+  const num = Number(rate);
+  const clamped = Number.isFinite(num) ? Math.max(0.5, Math.min(2.0, Math.round(num * 100) / 100)) : 1.0;
+  if (typeof bitchordSettings !== 'undefined') {
+    bitchordSettings.playbackSpeed = clamped;
+    if (typeof saveBitChordSettings === 'function') saveBitChordSettings();
+  }
+  if (typeof dejaAudio !== 'undefined' && dejaAudio) {
+    try {
+      dejaAudio.playbackRate = clamped;
+      if ('preservesPitch' in dejaAudio) dejaAudio.preservesPitch = true;
+    } catch {}
+  }
+  if (typeof document !== 'undefined' && typeof document.getElementById === 'function') {
+    const label = `${Number.isInteger(clamped) ? clamped.toFixed(1) : String(clamped)}×`;
+    const speedBtn = document.getElementById('btn-playback-speed');
+    if (speedBtn) {
+      speedBtn.textContent = label;
+      const modified = Math.abs(clamped - 1.0) > 0.01;
+      if (speedBtn.classList) {
+        speedBtn.classList.toggle('active', modified);
+        speedBtn.classList.toggle('is-modified', modified);
+      }
+      speedBtn.title = `Playback Speed: ${label} (click to cycle, right-click for 1.0×)`;
+    }
+    const pillsWrap = document.getElementById('eq-speed-pills');
+    if (pillsWrap && typeof pillsWrap.querySelectorAll === 'function') {
+      pillsWrap.querySelectorAll('[data-speed]').forEach(b => {
+        const bv = Number(b.getAttribute('data-speed'));
+        if (b.classList) b.classList.toggle('active', Math.abs(bv - clamped) < 0.02);
+      });
+    }
+  }
+  return clamped;
+}
+
 // Web Audio API Synthesizer & EQ Filters
 // ==========================================
 
@@ -7896,16 +9061,31 @@ function ensureAudioGraph() {
       } catch {}
     }
 
-    // Connect Graph: 60Hz -> 250Hz -> 1kHz -> 4kHz -> 12kHz -> [StereoPanner] -> Master Gain -> Destination
+    // 10-Band Graphic EQ chain (bypassed at 0 dB when 5-band or Dynamic mode is active)
+    eq10Filters = GRAPHIC_EQ_FREQS_10.map((freq, idx) => {
+      const node = audioContext.createBiquadFilter();
+      node.type = idx === 0 ? 'lowshelf' : (idx === GRAPHIC_EQ_FREQS_10.length - 1 ? 'highshelf' : 'peaking');
+      node.frequency.setValueAtTime(freq, audioContext.currentTime);
+      if (node.type === 'peaking') node.Q.setValueAtTime(1.4, audioContext.currentTime);
+      node.gain.setValueAtTime(0, audioContext.currentTime);
+      return node;
+    });
+
+    // Connect Graph: 5-Band -> 10-Band -> [StereoPanner] -> Master Gain -> Destination
     eqFilter60.connect(eqFilter250);
     eqFilter250.connect(eqFilter1k);
     eqFilter1k.connect(eqFilter4k);
     eqFilter4k.connect(eqFilter12k);
+    let tailNode = eqFilter12k;
+    for (let i = 0; i < eq10Filters.length; i++) {
+      tailNode.connect(eq10Filters[i]);
+      tailNode = eq10Filters[i];
+    }
     if (typeof window !== 'undefined' && window.__dejaStereoPanner) {
-      eqFilter12k.connect(window.__dejaStereoPanner);
+      tailNode.connect(window.__dejaStereoPanner);
       window.__dejaStereoPanner.connect(masterGain);
     } else {
-      eqFilter12k.connect(masterGain);
+      tailNode.connect(masterGain);
     }
     masterGain.connect(audioContext.destination);
 
@@ -8099,6 +9279,10 @@ function setupEvents() {
     };
   }
   if (expFav) expFav.onclick = (e) => toggleTrackFavorite(e, CATALOGUE_TRACKS[currentIndex].id);
+  const expShuffleMirrorBtn = document.getElementById('exp-btn-shuffle-mirror');
+  const expRepeatMirrorBtn = document.getElementById('exp-btn-repeat-mirror');
+  if (expShuffleMirrorBtn) expShuffleMirrorBtn.onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } toggleShuffle(); };
+  if (expRepeatMirrorBtn) expRepeatMirrorBtn.onclick = (e) => { if (e) { e.preventDefault(); e.stopPropagation(); } toggleRepeat(); };
 
   // Queue toggle
   const queueDrawer = document.getElementById('apple-queue-drawer');
@@ -8142,8 +9326,9 @@ function setupEvents() {
     updateOffsetBadges(getTrackLyricsOffset(CATALOGUE_TRACKS[currentIndex]));
   }
 
-  // Overlay backdrop and click-outside handler: clicking outside the lyrics drawer closes it
+  // Overlay backdrop and click-outside handler: auto-dismiss ONLY in overlay mode (<1100px); keep docked on wide desktop
   document.addEventListener('pointerdown', (e) => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1100) return;
     const drawer = document.getElementById('apple-lyrics-drawer');
     if (!drawer) return;
     const isOpen = drawer.classList.contains('visible') || drawer.classList.contains('active');
@@ -8156,8 +9341,9 @@ function setupEvents() {
     closeLyricsDrawer();
   });
 
-  // Click-outside handler: clicking outside the queue drawer closes it cleanly
+  // Click-outside handler for queue drawer: overlay mode (<1100px) only
   document.addEventListener('pointerdown', (e) => {
+    if (typeof window !== 'undefined' && window.innerWidth >= 1100) return;
     const qDrawer = document.getElementById('apple-queue-drawer');
     if (!qDrawer) return;
     const isQOpen = qDrawer.classList.contains('visible') || qDrawer.classList.contains('active');
@@ -8169,6 +9355,29 @@ function setupEvents() {
 
     closeQueueDrawer();
   });
+
+  // Segmented [Lyrics | Up Next] switcher inside BOTH docked right drawers + Clear Queue button
+  if (typeof document.querySelectorAll === 'function') {
+    document.querySelectorAll('[data-drawer-tab]').forEach(tab => {
+      tab.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const target = tab.getAttribute('data-drawer-tab');
+        if (target === 'lyrics') openLyricsDrawer();
+        else if (target === 'queue') openQueueDrawer();
+      });
+    });
+  }
+  const btnClearQueue = document.getElementById('btn-clear-queue');
+  if (btnClearQueue) {
+    btnClearQueue.onclick = (e) => {
+      e.stopPropagation();
+      const cur = CATALOGUE_TRACKS[currentIndex];
+      userQueue = cur ? [cur] : [];
+      queueSourceContext = 'catalogue';
+      renderPreviewQueue();
+      showToast('Upcoming queue cleared');
+    };
+  }
 
   // Expanded Now Playing view toggle & interactions
   const expandedView = document.getElementById('expanded-player-view');
@@ -8193,6 +9402,11 @@ function setupEvents() {
     updateSyncedLyrics(true);
     const curTrack = CATALOGUE_TRACKS[currentIndex];
     if (curTrack) {
+      const expRatingRow = document.getElementById('exp-rating-row');
+      if (expRatingRow && typeof buildStarRatingHTML === 'function') {
+        expRatingRow.innerHTML = buildStarRatingHTML(curTrack, 'exp');
+        bindStarRatingHandlers(expRatingRow, () => curTrack);
+      }
       if (!activeCanvasStreamData || currentResolvedVideoId !== (curTrack.videoId || '')) {
         loadMusicVideoIntoStage(curTrack, 'expanded');
       } else {
@@ -8245,6 +9459,7 @@ function setupEvents() {
   const miniPlayerBar = typeof document.getElementById === 'function' ? document.getElementById('apple-player-bar') : null;
   if (miniPlayerBar && typeof miniPlayerBar.addEventListener === 'function') {
     miniPlayerBar.addEventListener('click', (e) => {
+      if (document.body && document.body.classList && document.body.classList.contains('deja-mini-mode')) return;
       if (!e || !e.target || typeof e.target.closest !== 'function') return;
       if (e.target.closest('button, input, .scrubber-track, .volume-track, .volume-controls, .volume-container')) return;
       openExpandedView();
@@ -8753,12 +9968,69 @@ function setupEvents() {
     }
   });
 
-  // Window titlebar buttons & mode toggle
+  // Window titlebar buttons, desktop rail & quick actions
   const api = window.dejaAPI || window.sonoraAPI;
-  document.getElementById('btn-close').onclick = () => api?.windowAction('close');
-  document.getElementById('btn-minimize').onclick = () => api?.windowAction('minimize');
-  document.getElementById('btn-maximize').onclick = () => api?.windowAction('maximize');
-  document.getElementById('btn-toggle-miniplayer').onclick = () => api?.windowAction('toggle-miniplayer');
+  const btnWinClose = document.getElementById('btn-close');
+  const btnWinMin = document.getElementById('btn-minimize');
+  const btnWinMax = document.getElementById('btn-maximize');
+  const btnWinMini = document.getElementById('btn-toggle-miniplayer');
+  if (btnWinClose) btnWinClose.onclick = () => api?.windowAction('close');
+  if (btnWinMin) btnWinMin.onclick = () => api?.windowAction('minimize');
+  if (btnWinMax) btnWinMax.onclick = () => api?.windowAction('maximize');
+  if (btnWinMini) btnWinMini.onclick = () => api?.windowAction('toggle-miniplayer');
+  const btnMiniRestore = document.getElementById('btn-mini-restore');
+  if (btnMiniRestore) btnMiniRestore.onclick = (e) => { e.stopPropagation(); api?.windowAction('toggle-miniplayer'); };
+  const btnMiniClose = document.getElementById('btn-mini-close');
+  if (btnMiniClose) btnMiniClose.onclick = (e) => { e.stopPropagation(); api?.windowAction('close'); };
+
+  const btnToggleSidebar = document.getElementById('btn-toggle-sidebar');
+  if (btnToggleSidebar) btnToggleSidebar.onclick = () => toggleSidebarRail();
+  const btnTopbarSpot = document.getElementById('btn-topbar-spot');
+  if (btnTopbarSpot) btnTopbarSpot.onclick = () => navigateTo('spot');
+  const btnTopbarTheme = document.getElementById('btn-topbar-theme');
+  if (btnTopbarTheme) btnTopbarTheme.onclick = () => cycleQuickTheme();
+  const btnDiscordStatus = document.getElementById('btn-discord-status');
+  if (btnDiscordStatus) btnDiscordStatus.onclick = () => openAccountScrobblingSubModal();
+  const btnOpenShortcuts = document.getElementById('btn-open-shortcuts');
+  if (btnOpenShortcuts) btnOpenShortcuts.onclick = () => openShortcutsModal();
+  const btnCloseShortcuts = document.getElementById('btn-close-shortcuts');
+  if (btnCloseShortcuts) btnCloseShortcuts.onclick = () => closeShortcutsModal();
+  const shortcutsModalEl = document.getElementById('shortcuts-modal');
+  if (shortcutsModalEl) {
+    shortcutsModalEl.addEventListener('click', (e) => {
+      if (e.target === shortcutsModalEl) closeShortcutsModal();
+    });
+  }
+  const cmdPaletteEl = document.getElementById('command-palette-modal');
+  if (cmdPaletteEl) {
+    cmdPaletteEl.addEventListener('click', (e) => {
+      if (e.target === cmdPaletteEl) closeCommandPalette();
+    });
+  }
+  const cmdKHint = document.getElementById('btn-search-palette') || document.querySelector('#topbar-apple-search-box .m3-kbd-chip, #btn-open-command-palette');
+  if (cmdKHint) {
+    cmdKHint.onclick = (e) => { e.stopPropagation(); openCommandPalette(); };
+  }
+  const btnSpeed = document.getElementById('btn-playback-speed');
+  if (btnSpeed) {
+    const speedSteps = [0.75, 1.0, 1.25, 1.5, 2.0];
+    btnSpeed.onclick = (e) => {
+      e.stopPropagation();
+      const cur = Number(bitchordSettings.playbackSpeed) || 1.0;
+      const curIdx = speedSteps.findIndex(s => Math.abs(s - cur) < 0.02);
+      const nextRate = speedSteps[(curIdx + 1) % speedSteps.length];
+      applyPlaybackSpeed(nextRate);
+      showToast(`Playback speed: ${nextRate.toFixed(nextRate % 1 === 0 ? 1 : 2)}×`);
+    };
+    btnSpeed.oncontextmenu = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      applyPlaybackSpeed(1.0);
+      showToast('Playback speed reset to 1.0×');
+    };
+  }
+  applyPlaybackSpeed(bitchordSettings.playbackSpeed || 1.0);
+
   const btnToggleWeb = document.getElementById('btn-toggle-web');
   if (btnToggleWeb) {
     btnToggleWeb.onclick = () => api?.toggleWebMode();
@@ -8977,6 +10249,18 @@ function setupEvents() {
     }
 
     if (e.key === 'Escape') {
+      // 0. Dismiss command palette or shortcuts sheet first
+      const palEl = document.getElementById('command-palette-modal');
+      if (palEl && palEl.style.display && palEl.style.display !== 'none') {
+        closeCommandPalette();
+        return;
+      }
+      const scEl = document.getElementById('shortcuts-modal');
+      if (scEl && scEl.style.display && scEl.style.display !== 'none') {
+        closeShortcutsModal();
+        return;
+      }
+
       // 1. If options menu is open, pressing Escape closes the options menu first
       if (expOptionsDropdown && expOptionsDropdown.style.display !== 'none') {
         expOptionsDropdown.style.display = 'none';
@@ -8995,15 +10279,15 @@ function setupEvents() {
         return;
       }
 
-      // 3. If lyrics drawer, song menu, or queue drawer is open, dismiss it
-      const lyricsDrawer = document.getElementById('apple-lyrics-drawer') || document.getElementById('lyrics-drawer');
-      if (lyricsDrawer && (lyricsDrawer.classList.contains('visible') || lyricsDrawer.classList.contains('active'))) {
-        closeLyricsDrawer();
-        return;
-      }
+      // 3. If song menu, lyrics drawer, or queue drawer is open, dismiss it
       const songMenu = document.getElementById('song-context-menu');
       if (songMenu && songMenu.style.display !== 'none') {
         closeSongMenu();
+        return;
+      }
+      const lyricsDrawer = document.getElementById('apple-lyrics-drawer');
+      if (lyricsDrawer && (lyricsDrawer.classList.contains('visible') || lyricsDrawer.classList.contains('active'))) {
+        closeLyricsDrawer();
         return;
       }
       const queueDrawer = document.getElementById('apple-queue-drawer');
@@ -9020,26 +10304,100 @@ function setupEvents() {
       return;
     }
 
-    if (e.target.tagName === 'INPUT') return;
+    const keyLower = String(e.key || '').toLowerCase();
+    const isMod = Boolean(e.ctrlKey || e.metaKey);
 
-    if (e.code === 'Space') {
+    // Ctrl+K always opens Command Palette (even inside inputs)
+    if (isMod && keyLower === 'k') {
+      e.preventDefault();
+      if (typeof openCommandPalette === 'function' && document.getElementById('command-palette-modal')) {
+        const pal = document.getElementById('command-palette-modal');
+        if (pal.style.display && pal.style.display !== 'none') closeCommandPalette();
+        else openCommandPalette();
+      } else if (searchInput) {
+        searchInput.focus();
+      }
+      return;
+    }
+
+    // Ctrl+B toggles sidebar rail
+    if (isMod && keyLower === 'b') {
+      e.preventDefault();
+      toggleSidebarRail();
+      return;
+    }
+
+    // Alt+M toggles compact Mini-Player window
+    if (e.altKey && !isMod && keyLower === 'm') {
+      e.preventDefault();
+      const winApi = window.dejaAPI || window.sonoraAPI;
+      if (winApi?.windowAction) winApi.windowAction('toggle-miniplayer');
+      return;
+    }
+
+    // Ignore single-key shortcuts when typing inside inputs/textareas/selects/contenteditable
+    const tgt = e.target;
+    const tag = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+    const isEditable = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(tgt && (tgt.isContentEditable || (typeof tgt.getAttribute === 'function' && tgt.getAttribute('contenteditable') === 'true')));
+    if (isEditable) return;
+
+    const isExpanded = Boolean(expandedView && expandedView.classList && expandedView.classList.contains('visible'));
+    const curTr = CATALOGUE_TRACKS[currentIndex];
+    const dur = Number(curTr?.duration) || 0;
+
+    if (e.code === 'Space' || (!isMod && !e.altKey && !e.shiftKey && keyLower === 'k')) {
       e.preventDefault();
       togglePlay();
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'k') {
-      e.preventDefault();
-      if (searchInput) searchInput.focus();
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowRight') {
+    } else if ((isMod || e.shiftKey) && e.key === 'ArrowRight') {
       e.preventDefault();
       nextTrack();
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowLeft') {
+    } else if ((isMod || e.shiftKey) && e.key === 'ArrowLeft') {
       e.preventDefault();
       prevTrack();
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowUp') {
+    } else if (!isMod && !e.altKey && !e.shiftKey && e.key === 'ArrowRight') {
+      e.preventDefault();
+      if (dur > 0) seekTo(Math.min(dur, (Number(currentTime) || 0) + 5));
+    } else if (!isMod && !e.altKey && !e.shiftKey && e.key === 'ArrowLeft') {
+      e.preventDefault();
+      seekTo(Math.max(0, (Number(currentTime) || 0) - 5));
+    } else if (!isMod && !e.altKey && keyLower === 'j') {
+      e.preventDefault();
+      seekTo(Math.max(0, (Number(currentTime) || 0) - 10));
+    } else if (!isMod && !e.altKey && e.shiftKey && keyLower === 'l') {
+      e.preventDefault();
+      if (dur > 0) seekTo(Math.min(dur, (Number(currentTime) || 0) + 10));
+    } else if (e.key === 'ArrowUp' && !e.altKey) {
       e.preventDefault();
       adjustVolume(0.05);
-    } else if ((e.ctrlKey || e.metaKey) && e.key === 'ArrowDown') {
+    } else if (e.key === 'ArrowDown' && !e.altKey) {
       e.preventDefault();
       adjustVolume(-0.05);
+    } else if (!isMod && !e.altKey && !e.shiftKey && keyLower === 'm') {
+      e.preventDefault();
+      toggleMute();
+    } else if ((isMod || (!e.altKey && !e.shiftKey)) && keyLower === 'l') {
+      e.preventDefault();
+      if (isExpanded) toggleNowPlayingLyrics();
+      else toggleLyricsDrawer();
+    } else if ((isMod || (!e.altKey && !e.shiftKey)) && keyLower === 'q') {
+      e.preventDefault();
+      if (isExpanded) switchLandscapePlayerPane(activeLandscapePane === 'queue' ? 'main' : 'queue');
+      else toggleQueue();
+    } else if (!isMod && !e.altKey && !e.shiftKey && keyLower === 's') {
+      e.preventDefault();
+      toggleShuffle();
+    } else if (!isMod && !e.altKey && !e.shiftKey && keyLower === 'r') {
+      e.preventDefault();
+      toggleRepeat();
+    } else if (!isMod && !e.altKey && !e.shiftKey && keyLower === 'f') {
+      e.preventDefault();
+      if (isExpanded) closeExpandedView();
+      else openExpandedView();
+    } else if (!isMod && !e.altKey && (e.key === '?' || (e.shiftKey && e.key === '/'))) {
+      e.preventDefault();
+      const scEl = document.getElementById('shortcuts-modal');
+      if (scEl && scEl.style.display && scEl.style.display !== 'none') closeShortcutsModal();
+      else openShortcutsModal();
     }
   });
 }
@@ -9051,9 +10409,321 @@ function clearSearch() {
   renderCurrentView();
 }
 
+function updateMaximizeButtonGlyph(isMaximized) {
+  if (typeof document === 'undefined') return;
+  if (document.body && document.body.classList && typeof document.body.classList.toggle === 'function') {
+    document.body.classList.toggle('deja-window-maximized', Boolean(isMaximized));
+  }
+  const btn = document.getElementById('btn-maximize');
+  if (!btn) return;
+  if (btn.classList) btn.classList.toggle('is-maximized', Boolean(isMaximized));
+  btn.title = isMaximized ? 'Restore Down' : 'Maximize';
+  btn.setAttribute('aria-label', isMaximized ? 'Restore Down' : 'Maximize');
+  btn.innerHTML = isMaximized
+    ? '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="3.5" width="7" height="7" rx="0.6"/><path d="M3.5 3.5V2a.5.5 0 0 1 .5-.5h6a.5.5 0 0 1 .5.5v6a.5.5 0 0 1-.5.5H8.5"/></svg>'
+    : '<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><rect x="1.5" y="1.5" width="9" height="9" rx="0.6"/></svg>';
+}
+
+function updateDiscordStatusIndicator() {
+  if (typeof document === 'undefined') return;
+  const btn = document.getElementById('btn-discord-status');
+  if (!btn) return;
+  const dot = document.getElementById('discord-status-dot') || btn.querySelector('.m3-status-dot');
+  const enabled = typeof bitchordSettings === 'undefined' || bitchordSettings.discordRpc !== false;
+  const applyState = (isEnabled, isConnected) => {
+    btn.classList.toggle('is-enabled', Boolean(isEnabled));
+    btn.classList.toggle('is-connected', Boolean(isConnected));
+    btn.classList.toggle('is-off', !isEnabled);
+    if (dot) {
+      dot.classList.toggle('is-online', Boolean(isEnabled && isConnected));
+      dot.classList.toggle('is-connected', Boolean(isEnabled && isConnected));
+      dot.classList.toggle('is-idle', Boolean(isEnabled && !isConnected));
+      dot.classList.toggle('is-off', !isEnabled);
+    }
+    btn.title = !isEnabled
+      ? 'Discord Rich Presence: Off (click to configure)'
+      : (isConnected ? 'Discord Rich Presence: Connected' : 'Discord Rich Presence: Ready (waiting for Discord)');
+  };
+  applyState(enabled, false);
+  const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
+  if (api?.getDiscordStatus) {
+    api.getDiscordStatus().then(st => {
+      if (st && typeof st === 'object') applyState(st.enabled, st.connected);
+    }).catch(() => {});
+  }
+}
+
+function toggleSidebarRail(forceVal) {
+  const next = typeof forceVal === 'boolean'
+    ? forceVal
+    : !(typeof bitchordSettings !== 'undefined' && bitchordSettings.sidebarCollapsed);
+  if (typeof bitchordSettings !== 'undefined') {
+    bitchordSettings.sidebarCollapsed = next;
+    saveBitChordSettings();
+  }
+  if (typeof document !== 'undefined' && document.body && document.body.classList) {
+    document.body.classList.toggle('deja-sidebar-collapsed', next);
+  }
+  return next;
+}
+
+function cycleQuickTheme() {
+  const order = ['dark', 'light', 'pure-black'];
+  const labels = { 'dark': 'Dark', 'light': 'Light', 'pure-black': 'Pure Black OLED' };
+  const cur = (typeof bitchordSettings !== 'undefined' && bitchordSettings.themeMode) || 'dark';
+  const next = order[(order.indexOf(cur) + 1) % order.length];
+  if (typeof bitchordSettings !== 'undefined') {
+    bitchordSettings.themeMode = next;
+    saveBitChordSettings();
+  }
+  applyAppTheme(next);
+  const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
+  if (api?.setConfig) api.setConfig('theme', next);
+  if (currentView === 'settings') renderCurrentView();
+  if (typeof showToast === 'function') showToast(`Theme: ${labels[next] || next}`);
+  return next;
+}
+
+// ==========================================
+// Ctrl+K Command Palette & ? Shortcuts Sheet
+// ==========================================
+let commandPaletteActiveIdx = 0;
+let commandPaletteItems = [];
+
+function buildCommandPaletteItems(queryStr) {
+  const q = String(queryStr || '').trim().toLowerCase();
+  const match = (...parts) => !q || parts.some(p => String(p || '').toLowerCase().includes(q));
+  const groups = [];
+
+  const actions = [
+    { group: 'Quick Actions', title: 'Toggle Theme (Dark / Light / OLED)', hint: 'Theme', run: () => cycleQuickTheme() },
+    { group: 'Quick Actions', title: 'Open Equalizer & 10-Band Audio DSP', hint: 'Audio', run: () => { initEqualizerModalControls(); syncEqualizerModalUI(); const m = document.getElementById('eq-modal'); if (m) m.style.display = 'flex'; } },
+    { group: 'Quick Actions', title: 'Start Sleep Timer', hint: 'Timer', run: () => { const m = document.getElementById('sleep-modal'); if (m) m.style.display = 'flex'; } },
+    { group: 'Quick Actions', title: 'Open Deja Spot (Listen Together)', hint: 'Room', run: () => navigateTo('spot') },
+    { group: 'Quick Actions', title: "Open That's peak · 2026 Recap", hint: 'Story', run: () => { if (typeof openPeakRecap === 'function') openPeakRecap(); } },
+    { group: 'Quick Actions', title: 'Toggle Synced Lyrics Panel', hint: 'L', run: () => toggleLyricsDrawer() },
+    { group: 'Quick Actions', title: 'Toggle Up Next Queue Panel', hint: 'Q', run: () => toggleQueue() },
+    { group: 'Quick Actions', title: 'Toggle Compact Mini-Player', hint: 'Alt+M', run: () => { const a = window.dejaAPI || window.sonoraAPI; if (a?.windowAction) a.windowAction('toggle-miniplayer'); } },
+    { group: 'Quick Actions', title: 'Toggle Sidebar Rail', hint: 'Ctrl+B', run: () => toggleSidebarRail() },
+    { group: 'Quick Actions', title: 'Scan Local Music Folder', hint: 'Local', run: () => navigateTo('local-music') },
+    { group: 'Quick Actions', title: 'Show Keyboard Shortcuts', hint: '?', run: () => openShortcutsModal() }
+  ].filter(it => match(it.title, it.hint, 'action'));
+  if (actions.length) groups.push({ label: 'Quick Actions', items: actions.slice(0, q ? 6 : 5) });
+
+  const navItems = [
+    { group: 'Navigate', title: 'Home', hint: 'View', run: () => navigateTo('home') },
+    { group: 'Navigate', title: 'Explore', hint: 'Moods & Charts', run: () => navigateTo('explore') },
+    { group: 'Navigate', title: 'Search', hint: 'YouTube Music', run: () => navigateTo('search') },
+    { group: 'Navigate', title: 'Library', hint: 'Collection', run: () => navigateTo('library') },
+    { group: 'Navigate', title: 'Songs Table', hint: 'Sortable', run: () => navigateTo('songs') },
+    { group: 'Navigate', title: 'Albums', hint: 'View', run: () => navigateTo('albums') },
+    { group: 'Navigate', title: 'Artists', hint: 'View', run: () => navigateTo('artists') },
+    { group: 'Navigate', title: 'Local Music', hint: 'FLAC · MP3 · WAV', run: () => navigateTo('local-music') },
+    { group: 'Navigate', title: 'Downloads', hint: 'Offline', run: () => navigateTo('downloads') },
+    { group: 'Navigate', title: 'History', hint: 'Timeline', run: () => navigateTo('history') },
+    { group: 'Navigate', title: 'Replay & 24h Listening Clock', hint: 'Stats', run: () => navigateTo('replay') },
+    { group: 'Navigate', title: 'Settings', hint: 'Preferences', run: () => navigateTo('settings') }
+  ].filter(it => match(it.title, it.hint));
+  if (navItems.length) groups.push({ label: 'Navigate', items: navItems.slice(0, q ? 8 : 6) });
+
+  const pls = [
+    { group: 'Your Playlists', title: 'Liked Songs', hint: 'Favorites', run: () => navigateToPlaylist('favorites') },
+    { group: 'Your Playlists', title: 'Top Rated ★', hint: 'Smart Playlist', run: () => navigateToPlaylist('smart-top-rated') },
+    { group: 'Your Playlists', title: 'Most Played', hint: 'Smart Playlist', run: () => navigateToPlaylist('smart-most-played') },
+    ...(Array.isArray(customPlaylists) ? customPlaylists.map(pl => ({
+      group: 'Your Playlists',
+      title: pl.title || 'Playlist',
+      hint: `${(pl.tracks && pl.tracks.length) || 0} songs`,
+      run: () => navigateToPlaylist(pl.id)
+    })) : []),
+    ...(Array.isArray(liveUserPlaylists) ? liveUserPlaylists.slice(0, 12).map(lp => ({
+      group: 'Your Playlists',
+      title: lp.title || 'Playlist',
+      hint: 'YouTube Music',
+      run: () => openBrowseDetail(lp.browseId, lp.title, lp.cover, lp.subtitle)
+    })) : [])
+  ].filter(it => match(it.title, it.hint));
+  if (pls.length && (q || pls.length <= 6)) {
+    groups.push({ label: 'Your Playlists', items: pls.slice(0, 6) });
+  }
+
+  if (q) {
+    const trackMatches = getAllKnownTracksPool()
+      .filter(t => match(t.title, t.artist, t.album))
+      .slice(0, 6)
+      .map(t => ({
+        group: 'Library & Local Tracks',
+        title: t.title || 'Track',
+        hint: t.artist || 'Unknown Artist',
+        cover: upscaleArtworkUrl(t.cover, t.videoId, 80),
+        run: () => playLiveTrack(t)
+      }));
+    if (trackMatches.length) groups.push({ label: 'Library & Local Tracks', items: trackMatches });
+
+    groups.push({
+      label: 'YouTube Music',
+      items: [{
+        group: 'YouTube Music',
+        title: `Search YouTube Music for "${queryStr.trim()}"`,
+        hint: 'Enter',
+        run: () => {
+          const val = queryStr.trim();
+          searchQuery = val;
+          currentView = 'search';
+          const si = document.getElementById('apple-search-input');
+          if (si) si.value = val;
+          if (!bcRecentSearches.includes(val)) {
+            bcRecentSearches.unshift(val);
+            if (bcRecentSearches.length > 8) bcRecentSearches.pop();
+            saveRecentSearchesToStorage();
+          }
+          pushNavigation('search', false);
+          renderCurrentView();
+        }
+      }]
+    });
+  }
+
+  return groups;
+}
+
+function renderCommandPaletteResults(queryStr = '') {
+  if (typeof document === 'undefined') return;
+  const listEl = document.getElementById('command-palette-results');
+  if (!listEl) return;
+  const groups = buildCommandPaletteItems(queryStr);
+  commandPaletteItems = [];
+  let flatIdx = 0;
+  const html = groups.map(g => {
+    const rows = g.items.map(item => {
+      const idx = flatIdx++;
+      commandPaletteItems.push(item);
+      const isAct = idx === commandPaletteActiveIdx;
+      return `
+        <button type="button" class="m3-cmd-item ${isAct ? 'is-active' : ''}" data-cmd-idx="${idx}" role="option" aria-selected="${isAct ? 'true' : 'false'}">
+          ${item.cover ? `<img src="${escapeHTML(item.cover)}" alt="" class="m3-cmd-thumb" onerror="this.src='../../assets/icon.png'">` : '<span class="m3-cmd-dot" aria-hidden="true"></span>'}
+          <span class="m3-cmd-title">${escapeHTML(item.title)}</span>
+          ${item.hint ? `<span class="m3-cmd-hint">${escapeHTML(item.hint)}</span>` : ''}
+        </button>
+      `;
+    }).join('');
+    return `<div class="m3-cmd-group"><div class="m3-cmd-group-label">${escapeHTML(g.label)}</div>${rows}</div>`;
+  }).join('');
+
+  listEl.innerHTML = html || '<div class="m3-cmd-empty">No matching commands or tracks.</div>';
+  listEl.querySelectorAll('[data-cmd-idx]').forEach(btn => {
+    btn.onclick = () => {
+      const idx = Number(btn.getAttribute('data-cmd-idx'));
+      const item = commandPaletteItems[idx];
+      closeCommandPalette();
+      if (item && typeof item.run === 'function') item.run();
+    };
+    btn.onmouseenter = () => {
+      commandPaletteActiveIdx = Number(btn.getAttribute('data-cmd-idx'));
+      listEl.querySelectorAll('[data-cmd-idx]').forEach(b => {
+        b.classList.toggle('is-active', Number(b.getAttribute('data-cmd-idx')) === commandPaletteActiveIdx);
+      });
+    };
+  });
+}
+
+function openCommandPalette() {
+  if (typeof document === 'undefined') return false;
+  const modal = document.getElementById('command-palette-modal');
+  if (!modal) return false;
+  commandPaletteActiveIdx = 0;
+  modal.style.display = 'flex';
+  if (modal.classList) modal.classList.add('visible');
+  const inp = document.getElementById('command-palette-input');
+  if (inp) {
+    inp.value = '';
+    if (!inp.__dejaCmdBound) {
+      inp.__dejaCmdBound = true;
+      inp.addEventListener('input', () => {
+        commandPaletteActiveIdx = 0;
+        renderCommandPaletteResults(inp.value);
+      });
+      inp.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown') {
+          e.preventDefault();
+          if (commandPaletteItems.length > 0) {
+            commandPaletteActiveIdx = (commandPaletteActiveIdx + 1) % commandPaletteItems.length;
+            renderCommandPaletteResults(inp.value);
+          }
+        } else if (e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (commandPaletteItems.length > 0) {
+            commandPaletteActiveIdx = (commandPaletteActiveIdx - 1 + commandPaletteItems.length) % commandPaletteItems.length;
+            renderCommandPaletteResults(inp.value);
+          }
+        } else if (e.key === 'Enter') {
+          e.preventDefault();
+          const item = commandPaletteItems[commandPaletteActiveIdx] || commandPaletteItems[0];
+          closeCommandPalette();
+          if (item && typeof item.run === 'function') item.run();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeCommandPalette();
+        }
+      });
+    }
+    try { inp.focus(); } catch {}
+  }
+  renderCommandPaletteResults('');
+  return true;
+}
+
+function closeCommandPalette() {
+  if (typeof document === 'undefined') return false;
+  const modal = document.getElementById('command-palette-modal');
+  if (!modal) return false;
+  modal.style.display = 'none';
+  if (modal.classList) modal.classList.remove('visible');
+  return true;
+}
+
+function openShortcutsModal() {
+  if (typeof document === 'undefined') return false;
+  const modal = document.getElementById('shortcuts-modal');
+  if (!modal) return false;
+  modal.style.display = 'flex';
+  if (modal.classList) modal.classList.add('visible');
+  return true;
+}
+
+function closeShortcutsModal() {
+  if (typeof document === 'undefined') return false;
+  const modal = document.getElementById('shortcuts-modal');
+  if (!modal) return false;
+  modal.style.display = 'none';
+  if (modal.classList) modal.classList.remove('visible');
+  return true;
+}
+
 function setupIPC() {
   const api = window.dejaAPI || window.sonoraAPI;
   if (!api) return;
+
+  if (api.onMiniPlayerChanged) {
+    api.onMiniPlayerChanged((isMini) => {
+      if (typeof document !== 'undefined' && document.body && document.body.classList) {
+        document.body.classList.toggle('deja-mini-mode', Boolean(isMini));
+      }
+    });
+  }
+
+  if (api.onMaximizedChanged) {
+    api.onMaximizedChanged((isMax) => updateMaximizeButtonGlyph(Boolean(isMax)));
+  }
+  if (api.windowAction) {
+    try {
+      Promise.resolve(api.windowAction('is-maximized')).then(v => {
+        if (typeof v === 'boolean') updateMaximizeButtonGlyph(v);
+      }).catch(() => {});
+    } catch {}
+  }
+
+  updateDiscordStatusIndicator();
 
   if (api.onAuthChanged) {
     api.onAuthChanged(async (acc) => {
@@ -9079,7 +10749,7 @@ function setupIPC() {
       case 'toggleLike': toggleTrackFavorite(null, CATALOGUE_TRACKS[currentIndex].id); break;
       case 'toggleLyrics': toggleLyricsDrawer(); break;
       case 'toggleQueue': document.getElementById('btn-queue-panel')?.click(); break;
-      case 'openSettings': document.getElementById('btn-settings')?.click(); break;
+      case 'openSettings': navigateTo('settings'); break;
     }
   });
 }
@@ -9178,9 +10848,9 @@ const DEFAULT_BITCHORD_SETTINGS = {
   lyricsBlur: true,
   lyricsSources: 'BiniLyrics, BetterLyrics, PaxSenix, SimpMusic, LyricsPlus, LRCLIB, KuGou, YouTube',
   lyricsSourcesConfig: [
-    { id: 'BiniLyrics', label: 'BiniLyrics (Apple Music TTML)', enabled: true },
+    { id: 'BiniLyrics', label: 'BiniLyrics (Word-Synced TTML)', enabled: true },
     { id: 'BetterLyrics', label: 'BetterLyrics (Word-Synced TTML)', enabled: true },
-    { id: 'PaxSenix', label: 'PaxSenix (Apple Music Syllable Sync)', enabled: true },
+    { id: 'PaxSenix', label: 'PaxSenix (Syllable-Synced TTML)', enabled: true },
     { id: 'SimpMusic', label: 'SimpMusic Lyrics API', enabled: true },
     { id: 'LyricsPlus', label: 'LyricsPlus Multi-Mirror Syllable Sync', enabled: true },
     { id: 'LRCLIB', label: 'LRCLIB Community Synced LRC', enabled: true },
@@ -9230,9 +10900,16 @@ const DEFAULT_BITCHORD_SETTINGS = {
       status: 'Active · 24-bit / 96kHz FLAC'
     }
   ],
-  partyServerUrl: 'wss://party.bitchord.app',
+  partyServerUrl: 'wss://spot.deja.music',
   partyRoomCode: '',
-  partyHostActive: false
+  partyHostActive: false,
+  dynamicArtworkSeed: false,
+  sectionColorShift: true,
+  sidebarCollapsed: false,
+  playbackSpeed: 1.0,
+  automixEnabled: false,
+  equalizerBands10: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+  currentEq10Preset: 'Flat'
 };
 
 let bitchordSettings = { ...DEFAULT_BITCHORD_SETTINGS };
@@ -9341,6 +11018,12 @@ function applyBitChordVisualSettings() {
   document.body.classList.toggle('hide-song-status', !!bitchordSettings.hideSongStatus);
   document.body.classList.toggle('no-lyrics-blur', !bitchordSettings.lyricsBlur);
   document.body.classList.toggle('synced-lyrics-off', !bitchordSettings.syncedLyrics);
+  document.body.classList.toggle('deja-sidebar-collapsed', Boolean(bitchordSettings.sidebarCollapsed));
+  if (typeof syncBitChordShellChrome === 'function') syncBitChordShellChrome();
+  if (typeof CATALOGUE_TRACKS !== 'undefined' && CATALOGUE_TRACKS[currentIndex] && typeof applyDynamicMeshAura === 'function') {
+    applyDynamicMeshAura(CATALOGUE_TRACKS[currentIndex]);
+  }
+  if (typeof updateDiscordStatusIndicator === 'function') updateDiscordStatusIndicator();
 
   const volWrap = document.querySelector('.volume-container') || document.querySelector('.volume-controls');
   if (volWrap) volWrap.style.display = bitchordSettings.hideVolumeBar ? 'none' : '';
@@ -9411,7 +11094,11 @@ function applyBitChordAudioDspSettings() {
   const bands = Array.isArray(bitchordSettings.equalizerBands) && bitchordSettings.equalizerBands.length === 5
     ? bitchordSettings.equalizerBands.map(Number)
     : [0, 0, 0, 0, 0];
+  const bands10 = Array.isArray(bitchordSettings.equalizerBands10) && bitchordSettings.equalizerBands10.length === 10
+    ? bitchordSettings.equalizerBands10.map(Number)
+    : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
   const eqActive = bitchordSettings.equalizerEnabled !== false;
+  const is10Band = bitchordSettings.equalizerMode === '10band';
   const qVal = bitchordSettings.tonePadBandwidth === 'focused' ? 2.2 : 0.85;
 
   if (typeof audioContext !== 'undefined' && audioContext) {
@@ -9419,7 +11106,7 @@ function applyBitChordAudioDspSettings() {
     const filters = [eqFilter60, eqFilter250, eqFilter1k, eqFilter4k, eqFilter12k];
     filters.forEach((f, idx) => {
       if (!f) return;
-      const g = eqActive ? (bands[idx] || 0) : 0;
+      const g = (eqActive && !is10Band) ? (bands[idx] || 0) : 0;
       if (f.gain && typeof f.gain.setTargetAtTime === 'function') {
         f.gain.setTargetAtTime(g, now, 0.08);
       } else if (f.gain) {
@@ -9430,6 +11117,17 @@ function applyBitChordAudioDspSettings() {
         else f.Q.value = qVal;
       }
     });
+    if (Array.isArray(eq10Filters) && eq10Filters.length === 10) {
+      eq10Filters.forEach((f, idx) => {
+        if (!f) return;
+        const g10 = (eqActive && is10Band) ? Math.max(-12, Math.min(12, bands10[idx] || 0)) : 0;
+        if (f.gain && typeof f.gain.setTargetAtTime === 'function') {
+          f.gain.setTargetAtTime(g10, now, 0.08);
+        } else if (f.gain) {
+          f.gain.value = g10;
+        }
+      });
+    }
     if (typeof window !== 'undefined' && window.__dejaStereoPanner && window.__dejaStereoPanner.pan) {
       const panVal = Math.max(-1, Math.min(1, (Number(bitchordSettings.stereoBalance) || 0) / 100));
       if (typeof window.__dejaStereoPanner.pan.setTargetAtTime === 'function') {
@@ -9587,15 +11285,55 @@ function syncEqualizerModalUI() {
   const masterSwitch = document.getElementById('eq-master-switch');
   if (masterSwitch) masterSwitch.checked = bitchordSettings.equalizerEnabled !== false;
 
-  const mode = bitchordSettings.equalizerMode === 'dynamic' ? 'dynamic' : 'manual';
+  const mode = bitchordSettings.equalizerMode === 'dynamic'
+    ? 'dynamic'
+    : (bitchordSettings.equalizerMode === '10band' ? '10band' : 'manual');
   const btnManual = document.getElementById('eq-mode-manual');
   const btnDynamic = document.getElementById('eq-mode-dynamic');
+  const btn10Band = document.getElementById('eq-mode-10band');
   const panelManual = document.getElementById('eq-manual-panel');
   const panelDynamic = document.getElementById('eq-dynamic-panel');
+  const panel10Band = document.getElementById('eq-10band-panel');
   if (btnManual) btnManual.classList.toggle('active', mode === 'manual');
   if (btnDynamic) btnDynamic.classList.toggle('active', mode === 'dynamic');
+  if (btn10Band) btn10Band.classList.toggle('active', mode === '10band');
   if (panelManual) panelManual.style.display = mode === 'manual' ? '' : 'none';
   if (panelDynamic) panelDynamic.style.display = mode === 'dynamic' ? '' : 'none';
+  if (panel10Band) panel10Band.style.display = mode === '10band' ? '' : 'none';
+
+  const bands10 = Array.isArray(bitchordSettings.equalizerBands10) && bitchordSettings.equalizerBands10.length === 10
+    ? bitchordSettings.equalizerBands10
+    : [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  for (let j = 0; j < 10; j++) {
+    const s10 = document.getElementById(`eq10-band-${j}`);
+    const d10 = document.getElementById(`eq10-db-${j}`);
+    const v10 = Number(bands10[j]) || 0;
+    if (s10) s10.value = String(v10);
+    if (d10) d10.textContent = `${v10 > 0 ? '+' : ''}${v10.toFixed(v10 % 1 === 0 ? 0 : 1)}`;
+  }
+  const eq10PresetsWrap = document.getElementById('eq10-presets-row');
+  if (eq10PresetsWrap && typeof eq10PresetsWrap.querySelectorAll === 'function') {
+    eq10PresetsWrap.querySelectorAll('[data-eq10-preset]').forEach(btn => {
+      const pn = btn.getAttribute('data-eq10-preset') || btn.textContent.trim();
+      btn.classList.toggle('active', pn === (bitchordSettings.currentEq10Preset || 'Flat'));
+    });
+  }
+  const eqCfSlider = document.getElementById('eq-crossfade-slider');
+  const eqCfVal = document.getElementById('eq-crossfade-val');
+  const cfSec = Number(bitchordSettings.crossfadeSeconds) || 0;
+  if (eqCfSlider) eqCfSlider.value = String(cfSec);
+  if (eqCfVal) eqCfVal.textContent = cfSec === 0 ? 'Off' : `${cfSec}s`;
+  const eqRgToggle = document.getElementById('eq-replaygain-toggle');
+  if (eqRgToggle) eqRgToggle.checked = Boolean(bitchordSettings.loudnessNormalization);
+  const eqAmToggle = document.getElementById('eq-automix-toggle');
+  if (eqAmToggle) eqAmToggle.checked = Boolean(bitchordSettings.automixEnabled || bitchordSettings.smartFade);
+  const spdWrap = document.getElementById('eq-speed-pills');
+  const curSpd = Number(bitchordSettings.playbackSpeed) || 1.0;
+  if (spdWrap && typeof spdWrap.querySelectorAll === 'function') {
+    spdWrap.querySelectorAll('[data-speed]').forEach(b => {
+      b.classList.toggle('active', Math.abs(Number(b.getAttribute('data-speed')) - curSpd) < 0.02);
+    });
+  }
 
   const bands = Array.isArray(bitchordSettings.equalizerBands) && bitchordSettings.equalizerBands.length === 5
     ? bitchordSettings.equalizerBands
@@ -9645,9 +11383,12 @@ function syncEqualizerModalUI() {
 
   const status = document.getElementById('eq-status-text');
   if (status) {
+    const activePresetName = mode === '10band'
+      ? `${bitchordSettings.currentEq10Preset || 'Flat'} (10-Band)`
+      : (currentEqPreset || 'Flat');
     status.innerHTML = bitchordSettings.equalizerEnabled === false
       ? `Equalizer: <strong>Bypassed (Off)</strong>`
-      : `Active Preset: <strong>${escapeHTML(currentEqPreset || 'Flat')}</strong>`;
+      : `Active Preset: <strong>${escapeHTML(activePresetName)}</strong>`;
   }
 }
 
@@ -9667,16 +11408,86 @@ function initEqualizerModalControls() {
     };
   }
 
-  ['eq-mode-manual', 'eq-mode-dynamic'].forEach(id => {
+  ['eq-mode-manual', 'eq-mode-dynamic', 'eq-mode-10band'].forEach(id => {
     const btn = document.getElementById(id);
     if (btn) {
       btn.onclick = () => {
-        bitchordSettings.equalizerMode = btn.getAttribute('data-eq-mode') || 'manual';
+        bitchordSettings.equalizerMode = btn.getAttribute('data-eq-mode') || (id === 'eq-mode-10band' ? '10band' : (id === 'eq-mode-dynamic' ? 'dynamic' : 'manual'));
         saveBitChordSettings();
         syncEqualizerModalUI();
       };
     }
   });
+
+  for (let j = 0; j < 10; j++) {
+    const s10 = document.getElementById(`eq10-band-${j}`);
+    if (s10) {
+      s10.oninput = (e) => {
+        const v = Math.max(-12, Math.min(12, Number(e.target.value) || 0));
+        if (!Array.isArray(bitchordSettings.equalizerBands10) || bitchordSettings.equalizerBands10.length !== 10) {
+          bitchordSettings.equalizerBands10 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+        }
+        bitchordSettings.equalizerBands10[j] = v;
+        bitchordSettings.currentEq10Preset = 'Custom';
+        saveBitChordSettings();
+        syncEqualizerModalUI();
+      };
+    }
+  }
+  const eq10PresetsRow = document.getElementById('eq10-presets-row');
+  if (eq10PresetsRow) {
+    if (!eq10PresetsRow.children.length) {
+      eq10PresetsRow.innerHTML = Object.keys(GRAPHIC_EQ_PRESETS_10).map(name => `
+        <button type="button" class="m3-chip-btn eq-preset-btn" data-eq10-preset="${escapeHTML(name)}">${escapeHTML(name)}</button>
+      `).join('');
+    }
+    eq10PresetsRow.querySelectorAll('[data-eq10-preset]').forEach(btn => {
+      btn.onclick = () => {
+        const name = btn.getAttribute('data-eq10-preset') || 'Flat';
+        const vals = GRAPHIC_EQ_PRESETS_10[name] || GRAPHIC_EQ_PRESETS_10['Flat'];
+        bitchordSettings.equalizerBands10 = [...vals];
+        bitchordSettings.currentEq10Preset = name;
+        bitchordSettings.equalizerMode = '10band';
+        saveBitChordSettings();
+        syncEqualizerModalUI();
+      };
+    });
+  }
+  const eqSpeedPills = document.getElementById('eq-speed-pills');
+  if (eqSpeedPills) {
+    eqSpeedPills.querySelectorAll('[data-speed]').forEach(btn => {
+      btn.onclick = () => {
+        applyPlaybackSpeed(Number(btn.getAttribute('data-speed')) || 1.0);
+        syncEqualizerModalUI();
+      };
+    });
+  }
+  const eqCfSlider = document.getElementById('eq-crossfade-slider');
+  if (eqCfSlider) {
+    eqCfSlider.oninput = (e) => {
+      bitchordSettings.crossfadeSeconds = Math.max(0, Math.min(12, Number(e.target.value) || 0));
+      saveBitChordSettings();
+      syncEqualizerModalUI();
+    };
+  }
+  const eqRgToggle = document.getElementById('eq-replaygain-toggle');
+  if (eqRgToggle) {
+    eqRgToggle.onchange = (e) => {
+      bitchordSettings.loudnessNormalization = Boolean(e.target.checked);
+      saveBitChordSettings();
+      syncEqualizerModalUI();
+    };
+  }
+  const eqAmToggle = document.getElementById('eq-automix-toggle');
+  if (eqAmToggle) {
+    eqAmToggle.onchange = (e) => {
+      const en = Boolean(e.target.checked);
+      bitchordSettings.automixEnabled = en;
+      bitchordSettings.smartFade = en;
+      saveBitChordSettings();
+      syncEqualizerModalUI();
+    };
+  }
 
   for (let i = 0; i < 5; i++) {
     const slider = document.getElementById(`eq-band-${i}`);
@@ -9694,10 +11505,21 @@ function initEqualizerModalControls() {
     }
   }
 
+  const reset10Btn = document.getElementById('btn-eq10-reset-flat');
+  if (reset10Btn) {
+    reset10Btn.onclick = () => {
+      bitchordSettings.equalizerBands10 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      bitchordSettings.currentEq10Preset = 'Flat';
+      saveBitChordSettings();
+      syncEqualizerModalUI();
+    };
+  }
   const resetFlatBtn = document.getElementById('btn-eq-reset-flat');
   if (resetFlatBtn) {
     resetFlatBtn.onclick = () => {
       bitchordSettings.equalizerBands = [0, 0, 0, 0, 0];
+      bitchordSettings.equalizerBands10 = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+      bitchordSettings.currentEq10Preset = 'Flat';
       bitchordSettings.tonePadX = 0;
       bitchordSettings.tonePadY = 0;
       applyEqPreset('Flat');
@@ -9872,7 +11694,7 @@ function openAccountScrobblingSubModal() {
 
     <div class="bc-submodal-section">
       <h4>
-        <span>Discord Rich Presence (DiscordScreen.kt)</span>
+        <span>Discord Rich Presence</span>
         <span class="bitchord-settings-badge ${bitchordSettings.discordRpc ? 'green' : ''}">${bitchordSettings.discordRpc ? 'Broadcasting' : 'Off'}</span>
       </h4>
       <p>Customize how Deja broadcasts your live playback activity to Discord desktop.</p>
@@ -9966,7 +11788,7 @@ function openSourcesSubModal() {
     const sources = Array.isArray(bitchordSettings.addonSources) ? bitchordSettings.addonSources : [];
     const html = `
       <div class="bc-submodal-section">
-        <h4><span>Configured Audio &amp; Lossless Sources (SourcesScreen.kt)</span></h4>
+        <h4><span>Configured Audio &amp; Lossless Sources</span></h4>
         <p>Manage InnerTube and external lossless FLAC resolver endpoints. Probe any source to verify live latency.</p>
         <div id="bc-sources-list">
           ${sources.map((src, idx) => `
@@ -10063,89 +11885,264 @@ function openSourcesSubModal() {
   renderBody();
 }
 
-function openListenTogetherSubModal() {
-  const renderParty = () => {
-    const roomCode = bitchordSettings.partyRoomCode || '';
-    const isHosting = !!bitchordSettings.partyHostActive;
-    const html = `
-      <div class="bc-submodal-section">
-        <h4>
-          <span>Synchronized Listening Party (ListenTogetherScreen.kt)</span>
-          <span class="bitchord-settings-badge ${isHosting ? 'green' : ''}">${isHosting ? `Room ${escapeHTML(roomCode)}` : 'Idle'}</span>
-        </h4>
-        <p>Stream in real-time lockstep with up to 5 friends. Playback play, pause, seek, and queue changes sync automatically.</p>
+function buildSpotCardHTML(compact = false) {
+  const roomCode = bitchordSettings.partyRoomCode || '';
+  const isHosting = Boolean(bitchordSettings.partyHostActive && roomCode);
+  const userName = (liveAccount && liveAccount.isLoggedIn && liveAccount.name) ? liveAccount.name : 'You';
+  const userInitial = String(userName || 'Y').trim().charAt(0).toUpperCase() || 'Y';
+  const activeTrack = CATALOGUE_TRACKS[currentIndex] || CATALOGUE_TRACKS[0];
+  const pct = (activeTrack && activeTrack.duration > 0)
+    ? Math.max(0, Math.min(100, Math.round((currentTime / activeTrack.duration) * 100)))
+    : 0;
+  const maxSlots = 5;
+  const members = isHosting
+    ? [{ initial: userInitial, color: '#F69A6B', name: userName, role: 'You · Host', isHost: true }]
+    : [];
+  const openSlots = isHosting ? Math.max(0, maxSlots - members.length) : 0;
+  const inviteUrl = roomCode ? `deja.music/spot/${roomCode.toLowerCase()}` : 'deja.music/spot/new-room';
+
+  return `
+    <div class="m3-spot-card ${compact ? 'is-compact' : ''}">
+      <div class="m3-spot-top">
+        <div class="m3-spot-pill">
+          <span class="m3-spot-live-dot ${isHosting ? 'is-live' : ''}"></span>
+          <span class="m3-spot-mini-avatars">
+            <span class="m3-spot-mini-av" style="background:#F69A6B;">${escapeHTML(userInitial)}</span>
+            ${isHosting ? '' : '<span class="m3-spot-mini-av" style="background:#63C5A8;">+</span>'}
+          </span>
+          <span class="m3-spot-pill-label">${isHosting ? `Your Spot · ${members.length}/${maxSlots}` : 'Your Spot · Ready'}</span>
+        </div>
+      </div>
+
+      <div class="m3-spot-heading-block">
+        <h2 class="m3-spot-title">${isHosting ? 'In the Spot' : 'Deja Spot'}</h2>
+        <p class="m3-spot-sub">${isHosting
+          ? `${members.length} of ${maxSlots} people listening in sync`
+          : 'Listen to the exact same song at the exact same moment with up to 5 friends.'}</p>
+      </div>
+
+      <div class="m3-spot-invite">
+        <div class="m3-spot-invite-title">${isHosting ? 'Invite your friends' : 'Start or join a synchronized room'}</div>
+        <div class="m3-spot-invite-desc">${isHosting
+          ? 'Share this link or room code. Play, pause, seek, and queue updates stay locked together.'
+          : 'Host a room to get an instant invite link, or paste a friend’s 6-character code below.'}</div>
         ${isHosting ? `
-          <div style="background:rgba(52,199,89,0.12); border:1px solid rgba(52,199,89,0.35); border-radius:12px; padding:12px; margin-bottom:12px; text-align:center;">
-            <div style="font-size:11px; color:var(--text-secondary);">ACTIVE ROOM INVITE CODE</div>
-            <div style="font-size:24px; font-weight:800; letter-spacing:0.18em; color:#4CD964; margin:4px 0;">${escapeHTML(roomCode)}</div>
-            <div style="font-size:11.5px; color:var(--text-secondary);">Connected to ${escapeHTML(bitchordSettings.partyServerUrl)}</div>
+          <div class="m3-spot-link-row">
+            <code class="m3-spot-link-code" id="spot-invite-url">${escapeHTML(inviteUrl)}</code>
+            <button type="button" class="m3-spot-copy-btn" data-spot-action="copy-link">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+              <span>Copy Link</span>
+            </button>
           </div>
-          <button type="button" class="btn-eq-mini-reset" id="bc-party-leave" style="width:100%; padding:9px; color:#FF453A;">End Listening Party</button>
+          <div class="m3-spot-code-meta">
+            <span>Room code: <strong>${escapeHTML(roomCode)}</strong></span>
+            <button type="button" class="m3-spot-leave-btn" data-spot-action="leave">Leave Spot</button>
+          </div>
         ` : `
-          <div style="display:flex; gap:8px; margin-bottom:10px;">
-            <button type="button" class="btn-apple-primary" id="bc-party-host" style="flex:1; padding:9px 14px; border-radius:10px; font-weight:600; cursor:pointer;">Host New Party Room</button>
-          </div>
-          <div class="bc-field-row">
-            <label>Or Join Friend's Room Code</label>
-            <div style="display:flex; gap:8px;">
-              <input type="text" class="bitchord-settings-search-input" id="bc-party-join-code" style="height:36px; padding:0 12px; text-transform:uppercase;" maxlength="8" placeholder="6-digit room code (e.g. DEJA26)" />
-              <button type="button" class="btn-eq-mini-reset" id="bc-party-join-btn" style="padding:0 16px;">Join</button>
+          <div class="m3-spot-start-actions">
+            <button type="button" class="m3-spot-copy-btn m3-spot-start-primary" data-spot-action="host">
+              <span>Start Spot</span>
+            </button>
+            <div class="m3-spot-join-group">
+              <input type="text" class="m3-spot-join-input" data-spot-join-input maxlength="8" placeholder="Room code (e.g. DEJA26)" autocomplete="off" />
+              <button type="button" class="m3-spot-join-btn" data-spot-action="join">Join with Code</button>
             </div>
           </div>
         `}
       </div>
 
-      <div class="bc-submodal-section">
-        <h4><span>Party Relay Server (PartyServerEditor.kt)</span></h4>
+      <div class="m3-spot-roster">
+        ${isHosting ? `
+          ${members.map(m => `
+            <div class="m3-spot-member">
+              <div class="m3-spot-avatar" style="background:${m.color};">
+                <span>${escapeHTML(m.initial)}</span>
+                ${m.isHost ? '<span class="m3-spot-crown" title="Room Host" aria-label="Host"><svg width="10" height="10" viewBox="0 0 24 24" fill="currentColor"><path d="M2 19h20v2H2zm0-3l2-10 5 4 3-6 3 6 5-4 2 10H2z"/></svg></span>' : ''}
+              </div>
+              <div class="m3-spot-member-meta">
+                <div class="m3-spot-member-name">${escapeHTML(m.name)}</div>
+                <div class="m3-spot-member-role">${escapeHTML(m.role)}</div>
+              </div>
+              <div class="m3-spot-eq ${isPlaying ? 'is-playing' : ''}" aria-hidden="true"><i></i><i></i><i></i></div>
+            </div>
+          `).join('')}
+          ${Array.from({ length: Math.min(openSlots, 3) }).map((_, si) => `
+            <div class="m3-spot-slot-empty">
+              <div class="m3-spot-slot-circle">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              </div>
+              <span>${si === 0 ? `${openSlots} open ${openSlots === 1 ? 'slot' : 'slots'} — waiting for friends` : 'Open slot'}</span>
+            </div>
+          `).join('')}
+        ` : `
+          <div class="m3-spot-slot-empty">
+            <div class="m3-spot-slot-circle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </div>
+            <span>Up to 5 listeners per room · Zero setup needed</span>
+          </div>
+        `}
+      </div>
+
+      ${activeTrack ? `
+        <div class="m3-spot-now">
+          <div class="m3-spot-now-row">
+            <img src="${escapeHTML(upscaleArtworkUrl(activeTrack.cover, activeTrack.videoId, 120))}" class="m3-spot-now-art" alt="${escapeHTML(activeTrack.title || '')}" onerror="this.src='../../assets/icon.png'">
+            <div class="m3-spot-now-meta">
+              <div class="m3-spot-now-title">${escapeHTML(activeTrack.title || 'Nothing playing')}</div>
+              <div class="m3-spot-now-artist">${escapeHTML(activeTrack.artist || 'Choose a track')}</div>
+            </div>
+            <span class="m3-spot-together-pill">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+              <span>Together</span>
+            </span>
+          </div>
+          <div class="m3-spot-now-bar"><span style="width:${pct}%;"></span></div>
+        </div>
+      ` : ''}
+    </div>
+  `;
+}
+
+function bindSpotCardHandlers(root, rerenderFn) {
+  if (!root || typeof root.querySelector !== 'function') return;
+  const hostBtn = root.querySelector('[data-spot-action="host"]');
+  if (hostBtn) {
+    hostBtn.onclick = () => {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
+      bitchordSettings.partyRoomCode = code;
+      bitchordSettings.partyHostActive = true;
+      saveBitChordSettings();
+      syncBitChordShellChrome();
+      showToast(`Spot started · Room ${code}`);
+      if (typeof rerenderFn === 'function') rerenderFn();
+    };
+  }
+  const joinBtn = root.querySelector('[data-spot-action="join"]');
+  if (joinBtn) {
+    const doJoin = () => {
+      const inp = root.querySelector('[data-spot-join-input]');
+      const val = String(inp?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!val) { showToast('Enter a room code first'); return; }
+      bitchordSettings.partyRoomCode = val;
+      bitchordSettings.partyHostActive = true;
+      saveBitChordSettings();
+      syncBitChordShellChrome();
+      showToast(`Joined Spot ${val}`);
+      if (typeof rerenderFn === 'function') rerenderFn();
+    };
+    joinBtn.onclick = doJoin;
+    const joinIn = root.querySelector('[data-spot-join-input]');
+    if (joinIn) joinIn.onkeydown = (e) => { if (e.key === 'Enter') doJoin(); };
+  }
+  const leaveBtn = root.querySelector('[data-spot-action="leave"]');
+  if (leaveBtn) {
+    leaveBtn.onclick = () => {
+      bitchordSettings.partyRoomCode = '';
+      bitchordSettings.partyHostActive = false;
+      saveBitChordSettings();
+      syncBitChordShellChrome();
+      showToast('Left Deja Spot');
+      if (typeof rerenderFn === 'function') rerenderFn();
+    };
+  }
+  const copyBtn = root.querySelector('[data-spot-action="copy-link"]');
+  if (copyBtn) {
+    copyBtn.onclick = () => {
+      const code = bitchordSettings.partyRoomCode || '';
+      const url = code ? `https://deja.music/spot/${code.toLowerCase()}` : '';
+      try {
+        if (url && navigator?.clipboard?.writeText) navigator.clipboard.writeText(url).catch(() => {});
+      } catch {}
+      showToast('Invite link copied to clipboard');
+    };
+  }
+  const saveSrv = root.querySelector('#bc-party-save-server');
+  if (saveSrv) {
+    saveSrv.onclick = () => {
+      const url = (root.querySelector('#bc-party-server-url')?.value || '').trim() || 'wss://spot.deja.music';
+      bitchordSettings.partyServerUrl = url;
+      saveBitChordSettings();
+      showToast('Relay server saved');
+    };
+  }
+}
+
+function renderSpotView(container) {
+  if (!container) return;
+  const serverUrl = (bitchordSettings.partyServerUrl && !bitchordSettings.partyServerUrl.includes('bitchord'))
+    ? bitchordSettings.partyServerUrl
+    : 'wss://spot.deja.music';
+
+  container.innerHTML = `
+    <div class="m3-view-pad m3-spot-page">
+      <div class="m3-view-header-row" style="margin-bottom: 20px;">
+        <div>
+          <h1 class="bc-screen-large-title m3-page-title" style="margin:0 0 4px 0;">Deja Spot</h1>
+          <p class="m3-view-subtitle">Listen together in synchronized rooms with friends across Deja Desktop and the web.</p>
+        </div>
+      </div>
+
+      <div class="m3-spot-layout">
+        ${buildSpotCardHTML(false)}
+
+        <div class="m3-spot-side-panel">
+          <div class="bitchord-settings-card m3-spot-info-card">
+            <h3>How Spot works</h3>
+            <ul class="m3-spot-steps">
+              <li><strong>Instant Sync:</strong> Play, pause, seek, and queue changes mirror automatically for everyone in the room.</li>
+              <li><strong>Host Controls:</strong> As room host, you drive the Up Next queue and keep tempo drift under 50 ms.</li>
+              <li><strong>Private Rooms:</strong> Share a 6-character code or invite link only with the people you want listening.</li>
+            </ul>
+          </div>
+
+          <div class="bitchord-settings-card m3-spot-info-card">
+            <h3>Relay Server</h3>
+            <p class="m3-view-subtitle" style="margin:0 0 10px 0;">Use the default Deja relay or point to your own self-hosted WebSocket endpoint.</p>
+            <div style="display:flex; gap:8px; flex-wrap:wrap;">
+              <input type="text" class="bitchord-settings-search-input" id="bc-party-server-url" style="flex:1; min-width:200px; height:38px; padding:0 14px;" value="${escapeHTML(serverUrl)}" />
+              <button type="button" class="btn-apple-secondary m3-squish-btn" id="bc-party-save-server">Save</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+
+  bindSpotCardHandlers(container, () => renderSpotView(container));
+}
+
+function openListenTogetherSubModal() {
+  const renderParty = () => {
+    const serverUrl = (bitchordSettings.partyServerUrl && !bitchordSettings.partyServerUrl.includes('bitchord'))
+      ? bitchordSettings.partyServerUrl
+      : 'wss://spot.deja.music';
+    const html = `
+      ${buildSpotCardHTML(true)}
+      <div class="bc-submodal-section" style="margin-top:14px;">
+        <h4><span>Relay Server</span></h4>
         <div class="bc-field-row">
           <label>WebSocket Relay Endpoint</label>
-          <input type="text" class="bitchord-settings-search-input" id="bc-party-server-url" style="height:36px; padding:0 12px;" value="${escapeHTML(bitchordSettings.partyServerUrl || 'wss://party.bitchord.app')}" />
+          <input type="text" class="bitchord-settings-search-input" id="bc-party-server-url" style="height:36px; padding:0 12px;" value="${escapeHTML(serverUrl)}" />
         </div>
-        <button type="button" class="btn-eq-mini-reset" id="bc-party-save-server">Save Relay Server</button>
+        <div style="display:flex; gap:8px; align-items:center; margin-top:8px;">
+          <button type="button" class="btn-eq-mini-reset" id="bc-party-save-server">Save Relay Server</button>
+          <button type="button" class="btn-eq-mini-reset" id="bc-party-open-full">Open Full Spot View →</button>
+        </div>
       </div>
     `;
-    openBitChordSubModal('Listen Together', html, (body) => {
-      const hostBtn = body.querySelector('#bc-party-host');
-      if (hostBtn) {
-        hostBtn.onclick = () => {
-          const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-          let code = '';
-          for (let i = 0; i < 6; i++) code += chars.charAt(Math.floor(Math.random() * chars.length));
-          bitchordSettings.partyRoomCode = code;
-          bitchordSettings.partyHostActive = true;
-          saveBitChordSettings();
-          renderParty();
-          if (currentView === 'settings') renderCurrentView();
-        };
-      }
-      const joinBtn = body.querySelector('#bc-party-join-btn');
-      if (joinBtn) {
-        joinBtn.onclick = () => {
-          const val = (body.querySelector('#bc-party-join-code')?.value || '').trim().toUpperCase();
-          if (!val) return;
-          bitchordSettings.partyRoomCode = val;
-          bitchordSettings.partyHostActive = true;
-          saveBitChordSettings();
-          renderParty();
-          if (currentView === 'settings') renderCurrentView();
-        };
-      }
-      const leaveBtn = body.querySelector('#bc-party-leave');
-      if (leaveBtn) {
-        leaveBtn.onclick = () => {
-          bitchordSettings.partyRoomCode = '';
-          bitchordSettings.partyHostActive = false;
-          saveBitChordSettings();
-          renderParty();
-          if (currentView === 'settings') renderCurrentView();
-        };
-      }
-      const saveSrv = body.querySelector('#bc-party-save-server');
-      if (saveSrv) {
-        saveSrv.onclick = () => {
-          const url = (body.querySelector('#bc-party-server-url')?.value || '').trim() || 'wss://party.bitchord.app';
-          bitchordSettings.partyServerUrl = url;
-          saveBitChordSettings();
+    openBitChordSubModal('Deja Spot · Listen Together', html, (body, close) => {
+      bindSpotCardHandlers(body, () => {
+        renderParty();
+        if (currentView === 'settings' || currentView === 'spot') renderCurrentView();
+      });
+      const fullBtn = body.querySelector('#bc-party-open-full');
+      if (fullBtn) {
+        fullBtn.onclick = () => {
+          close();
+          navigateTo('spot');
         };
       }
     });
@@ -10160,7 +12157,7 @@ function openLyricsSourcesSubModal() {
       : DEFAULT_BITCHORD_SETTINGS.lyricsSourcesConfig.map(s => ({ ...s }));
     const html = `
       <div class="bc-submodal-section">
-        <h4><span>Lyrics Provider Priority &amp; Toggles (LyricsSourcesDialog.kt)</span></h4>
+        <h4><span>Lyrics Provider Priority &amp; Toggles</span></h4>
         <p>Reorder or toggle lyrics providers. Deja queries enabled sources from top to bottom for word-synced TTML &amp; LRC.</p>
         ${list.map((item, idx) => `
           <div class="bc-source-item">
@@ -10308,8 +12305,9 @@ function importBitChordBackupData(rawJson) {
     const hasLoved = Array.isArray(data.lovedTrackIds);
     const hasListening = Array.isArray(data.listening);
     const hasHistory = Array.isArray(data.months) || Array.isArray(data.history);
+    const hasRatings = Boolean(data.ratings && typeof data.ratings === 'object' && !Array.isArray(data.ratings));
 
-    if (!incomingSettings && !hasPlaylists && !hasLoved && !hasListening && !hasHistory) {
+    if (!incomingSettings && !hasPlaylists && !hasLoved && !hasListening && !hasHistory && !hasRatings) {
       lastImportBackupStatus = 'Invalid backup JSON file.';
       return false;
     }
@@ -10393,6 +12391,10 @@ function importBitChordBackupData(rawJson) {
 
     if (hasListening && typeof importPeakListeningBuckets === 'function') {
       importPeakListeningBuckets(data.listening);
+    }
+
+    if (hasRatings) {
+      mergeTrackRatingsImport(data.ratings);
     }
 
     lastImportBackupStatus = 'Backup imported and restored successfully!';
@@ -10825,10 +12827,10 @@ function renderSettingsView(container) {
   const g5Rows = [];
   if (matches('Theme', 'dark mode', 'light mode', 'oled', 'system', 'appearance')) {
     const themeOpts = [
-      { label: 'Dark', val: 'dark' },
+      { label: 'System', val: 'system' },
       { label: 'Light', val: 'light' },
-      { label: 'OLED Black', val: 'pure-black' },
-      { label: 'System', val: 'system' }
+      { label: 'Dark', val: 'dark' },
+      { label: 'OLED', val: 'pure-black' }
     ];
     g5Rows.push(`
       <div class="bitchord-settings-row no-hover">
@@ -10837,12 +12839,71 @@ function renderSettingsView(container) {
         </div>
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title">Theme</div>
-          <div class="bitchord-settings-row-sub">Dynamic artwork-driven Material &amp; Apple palette</div>
+          <div class="bitchord-settings-row-sub">Dark, Light, Pure Black OLED, or System with expressive tonal surfaces</div>
         </div>
       </div>
       <div class="bitchord-segmented-wrap">
-        <div class="bitchord-segmented">
-          ${themeOpts.map(o => `<button class="bitchord-seg-btn ${bitchordSettings.themeMode === o.val ? 'active' : ''}" data-setting-theme="${o.val}">${o.label}</button>`).join('')}
+        <div class="bitchord-segmented m3-split-pill">
+          ${themeOpts.map(o => `<button type="button" class="bitchord-seg-btn m3-split-pill-btn ${bitchordSettings.themeMode === o.val ? 'active' : ''}" data-setting-theme="${o.val}">${o.label}</button>`).join('')}
+        </div>
+      </div>
+    `);
+  }
+  if (matches('Dynamic Cover Accent', 'accent', 'color', 'seed', 'artwork', 'theme')) {
+    g5Rows.push(`
+      <div class="bitchord-settings-row" data-setting-toggle="dynamicArtworkSeed">
+        <div class="bitchord-settings-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18v-9l6.36-6.36"/></svg>
+        </div>
+        <div class="bitchord-settings-text">
+          <div class="bitchord-settings-row-title">Dynamic Cover Accent</div>
+          <div class="bitchord-settings-row-sub">Adapt the global app palette to match the playing track’s cover art</div>
+        </div>
+        <div class="bitchord-switch ${bitchordSettings.dynamicArtworkSeed ? 'checked' : ''}"></div>
+      </div>
+    `);
+  }
+  if (matches('Section Color Shifts', 'seed', 'palette', 'appearance')) {
+    g5Rows.push(`
+      <div class="bitchord-settings-row" data-setting-toggle="sectionColorShift">
+        <div class="bitchord-settings-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+        </div>
+        <div class="bitchord-settings-text">
+          <div class="bitchord-settings-row-title">Section Color Shifts</div>
+          <div class="bitchord-settings-row-sub">Subtly shift tonal accent per section (Violet Home, Cyan Explore, Lime Stats, Rose Liked)</div>
+        </div>
+        <div class="bitchord-switch ${bitchordSettings.sectionColorShift !== false ? 'checked' : ''}"></div>
+      </div>
+    `);
+  }
+  if (matches('Compact Sidebar Rail', 'sidebar', 'rail', 'collapse', 'layout')) {
+    g5Rows.push(`
+      <div class="bitchord-settings-row" data-setting-toggle="sidebarCollapsed">
+        <div class="bitchord-settings-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
+        </div>
+        <div class="bitchord-settings-text">
+          <div class="bitchord-settings-row-title">Compact Sidebar Rail</div>
+          <div class="bitchord-settings-row-sub">Collapse navigation sidebar into a slim icon rail (toggle anytime with Ctrl+B)</div>
+        </div>
+        <div class="bitchord-switch ${bitchordSettings.sidebarCollapsed ? 'checked' : ''}"></div>
+      </div>
+    `);
+  }
+  if (matches('Keyboard Shortcuts', 'hotkeys', 'keys', 'help')) {
+    g5Rows.push(`
+      <div class="bitchord-settings-row" data-setting-action="open-shortcuts">
+        <div class="bitchord-settings-icon">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="16" rx="2"/><line x1="6" y1="10" x2="6.01" y2="10"/><line x1="10" y1="10" x2="10.01" y2="10"/><line x1="14" y1="10" x2="14.01" y2="10"/><line x1="18" y1="10" x2="18.01" y2="10"/><line x1="7" y1="15" x2="17" y2="15"/></svg>
+        </div>
+        <div class="bitchord-settings-text">
+          <div class="bitchord-settings-row-title">Keyboard Shortcuts</div>
+          <div class="bitchord-settings-row-sub">View all desktop playback, search (Ctrl+K), lyrics, queue, and window hotkeys</div>
+        </div>
+        <div class="bitchord-settings-trailing">
+          <span>?</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
         </div>
       </div>
     `);
@@ -10925,7 +12986,7 @@ function renderSettingsView(container) {
         </div>
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title">Animated Cover Art</div>
-          <div class="bitchord-settings-row-sub">Play looping motion canvas artwork from Apple Music &amp; Spotify Canvas</div>
+          <div class="bitchord-settings-row-sub">Play looping motion canvas artwork when available</div>
         </div>
         <div class="bitchord-switch ${bitchordSettings.animatedCanvas ? 'checked' : ''}"></div>
       </div>
@@ -10965,7 +13026,7 @@ function renderSettingsView(container) {
       <div class="bitchord-settings-subrow" data-setting-toggle="lyricsBlur">
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title" style="font-size:13.5px;">Blur Unfocused Lyrics</div>
-          <div class="bitchord-settings-row-sub">Apply Apple Music depth-of-field blur to inactive lines</div>
+          <div class="bitchord-settings-row-sub">Apply gentle depth-of-field blur to inactive lines</div>
         </div>
         <div class="bitchord-switch ${bitchordSettings.lyricsBlur ? 'checked' : ''}"></div>
       </div>
@@ -11283,9 +13344,9 @@ function renderSettingsView(container) {
         </div>
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title">App Updates &amp; Version</div>
-          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.8.0 — Click to check &amp; install updates in-app</div>
+          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.9.0 — Click to check &amp; install updates in-app</div>
         </div>
-        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.8.0</span>
+        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.9.0</span>
       </div>
     `);
   }
@@ -11314,7 +13375,7 @@ function renderSettingsView(container) {
 
       <div class="bitchord-settings-colophon">
         <div>
-          <strong>deja 1.8.0</strong>
+          <strong>deja 1.9.0</strong>
           <a href="https://github.com/Dathevinci/Deja" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Dathevinci" target="_blank" rel="noopener noreferrer">Developer</a>
           <a href="https://dathevinci.github.io/Deja/" target="_blank" rel="noopener noreferrer">Website</a>
@@ -11464,8 +13525,10 @@ function renderSettingsView(container) {
         bitchordSettings.localMusicFolder = 'All Audio Folders';
         saveBitChordSettings();
         renderSettingsView(container);
+      } else if (act === 'open-shortcuts') {
+        if (typeof openShortcutsModal === 'function') openShortcutsModal();
       } else if (act === 'browse-local-music') {
-        openLocalMusicBrowserSubModal();
+        navigateTo('local-music');
       } else if (act === 'open-eq') {
         initEqualizerModalControls();
         syncEqualizerModalUI();
@@ -11499,12 +13562,13 @@ function renderSettingsView(container) {
             app: 'Deja',
             schemaVersion: 1,
             version: 1,
-            versionName: '1.8.0',
+            versionName: '1.9.0',
             exportedAt: new Date().toISOString(),
             settings: bitchordSettings,
             customPlaylists,
             lovedTrackIds: Array.from(lovedTrackIds),
             likedSongsCount: liveLikedSongs.length,
+            ratings: exportTrackRatings(),
             listening: typeof exportPeakListeningBackup === 'function' ? exportPeakListeningBackup() : []
           };
           const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
@@ -11555,15 +13619,185 @@ function renderSettingsView(container) {
               if (badge) badge.textContent = `Update v${info.latestVersion}`;
               openBitChordUpdateDialog(info);
             } else {
-              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.8.0'}).`;
+              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.9.0'}).`;
               if (badge) badge.textContent = 'Up to Date';
             }
           }).catch(() => {
-            if (sub) sub.textContent = 'Deja v1.8.0 is up to date.';
+            if (sub) sub.textContent = 'Deja v1.9.0 is up to date.';
           });
         }
       }
     };
+  });
+}
+
+function getListeningHoursHistogram(snapArg = null) {
+  const hours = new Array(24).fill(0);
+  if (typeof peakLocalBuckets !== 'undefined' && Array.isArray(peakLocalBuckets)) {
+    peakLocalBuckets.forEach(b => {
+      if (!b || !Array.isArray(b.hours)) return;
+      for (let h = 0; h < 24; h++) {
+        hours[h] += Math.max(0, Number(b.hours[h]) || 0);
+      }
+    });
+  }
+  const snapHours = snapArg?.hourOfDayMs;
+  if (Array.isArray(snapHours) && snapHours.length >= 24) {
+    const localSum = hours.reduce((a, b) => a + b, 0);
+    const snapSum = snapHours.slice(0, 24).reduce((a, b) => a + (Number(b) || 0), 0);
+    if (snapSum > localSum) {
+      for (let h = 0; h < 24; h++) hours[h] = Math.max(0, Number(snapHours[h]) || 0);
+    }
+  }
+  return hours;
+}
+
+function computeListeningStreak(bucketsArg) {
+  const buckets = Array.isArray(bucketsArg)
+    ? bucketsArg
+    : (typeof peakLocalBuckets !== 'undefined' && Array.isArray(peakLocalBuckets) ? peakLocalBuckets : []);
+  const dayEpochs = new Set();
+  buckets.forEach(b => {
+    if (!b || typeof b.month !== 'string' || !b.days || typeof b.days !== 'object') return;
+    const match = /^(\d{4})-(\d{2})$/.exec(b.month.trim());
+    if (!match) return;
+    const yr = Number(match[1]);
+    const mo = Number(match[2]) - 1;
+    if (!Number.isFinite(yr) || mo < 0 || mo > 11) return;
+    for (const [dKey, msVal] of Object.entries(b.days)) {
+      const dayNum = parseInt(dKey, 10);
+      if (dayNum >= 1 && dayNum <= 31 && Number(msVal) > 0) {
+        const epochDay = Math.floor(Date.UTC(yr, mo, dayNum) / 86400000);
+        dayEpochs.add(epochDay);
+      }
+    }
+  });
+  if (dayEpochs.size === 0) {
+    return { currentDays: 0, bestDays: 0, totalActiveDays: 0 };
+  }
+  const sorted = Array.from(dayEpochs).sort((a, b) => a - b);
+  let best = 1;
+  let run = 1;
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === sorted[i - 1] + 1) {
+      run++;
+      if (run > best) best = run;
+    } else {
+      run = 1;
+    }
+  }
+  const now = new Date();
+  const todayEpoch = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  let anchor = todayEpoch;
+  if (!dayEpochs.has(todayEpoch) && dayEpochs.has(todayEpoch - 1)) {
+    anchor = todayEpoch - 1;
+  }
+  let current = 0;
+  while (dayEpochs.has(anchor - current)) {
+    current++;
+  }
+  return { currentDays: current, bestDays: Math.max(best, current), totalActiveDays: dayEpochs.size };
+}
+
+function getHourPeriodLabel(hour) {
+  const h = ((Number(hour) || 0) % 24 + 24) % 24;
+  if (h <= 4) return 'late night';
+  if (h <= 11) return 'morning';
+  if (h <= 17) return 'afternoon';
+  if (h <= 20) return 'evening';
+  return 'night';
+}
+
+function buildListeningClockSVG(hourMsArray, opts = {}) {
+  const arr = Array.isArray(hourMsArray) && hourMsArray.length >= 24
+    ? hourMsArray.slice(0, 24).map(v => Math.max(0, Number(v) || 0))
+    : new Array(24).fill(0);
+  const maxMs = Math.max(0, ...arr);
+  const hasData = maxMs > 0;
+  const peakHour = hasData ? arr.indexOf(maxMs) : -1;
+  const size = Number(opts.size) || 260;
+  const cx = 130;
+  const cy = 130;
+  const rInner = 46;
+  const rMinOuter = 60;
+  const rMaxOuter = 94;
+
+  const spokes = [];
+  for (let h = 0; h < 24; h++) {
+    const ms = arr[h];
+    const ratio = hasData ? (ms / maxMs) : 0;
+    const isPeak = hasData && h === peakHour;
+    const rOut = hasData
+      ? (rMinOuter + Math.pow(ratio, 0.78) * (rMaxOuter - rMinOuter))
+      : (rMinOuter + (h % 6 === 0 ? 10 : 4));
+    const angleRad = ((h * 15) - 90) * (Math.PI / 180);
+    const x1 = (cx + Math.cos(angleRad) * rInner).toFixed(2);
+    const y1 = (cy + Math.sin(angleRad) * rInner).toFixed(2);
+    const x2 = (cx + Math.cos(angleRad) * rOut).toFixed(2);
+    const y2 = (cy + Math.sin(angleRad) * rOut).toFixed(2);
+    const alpha = isPeak ? 1 : (hasData ? (0.24 + ratio * 0.56).toFixed(2) : '0.20');
+    const hh = String(h).padStart(2, '0');
+    const durStr = formatHoursMinutes(ms, false);
+    const period = getHourPeriodLabel(h);
+    const strokeW = isPeak ? 7.2 : 6.0;
+    spokes.push(
+      `<line class="m3-clock-spoke${isPeak ? ' is-peak' : ''}" data-hour="${h}" data-ms="${Math.round(ms)}" data-hh="${hh}:00" data-dur="${escapeHTML(durStr)}" data-period="${escapeHTML(period)}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#C4EE7E" stroke-opacity="${alpha}" stroke-width="${strokeW}" stroke-linecap="round" tabindex="0" role="button" aria-label="${hh}:00 — ${escapeHTML(durStr)} (${escapeHTML(period)})" />`
+    );
+  }
+
+  const peakLabel = hasData ? `${String(peakHour).padStart(2, '0')}:00` : '—:——';
+  const peakSub = hasData ? `your hour · ${getHourPeriodLabel(peakHour)}` : 'play music to calibrate';
+
+  return `
+    <div class="m3-clock-dial-wrap" data-default-time="${escapeHTML(peakLabel)}" data-default-sub="${escapeHTML(peakSub)}">
+      <svg class="m3-clock-svg" width="${size}" height="${size}" viewBox="0 0 260 260" role="img" aria-label="24-hour listening clock">
+        <defs>
+          <filter id="m3-clock-glow" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="3.2" result="blur"/>
+            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        </defs>
+        <circle cx="${cx}" cy="${cy}" r="98" fill="none" stroke="rgba(233,238,223,0.11)" stroke-width="1" />
+        <circle cx="${cx}" cy="${cy}" r="41" fill="rgba(16,20,13,0.34)" stroke="rgba(196,238,126,0.08)" stroke-width="1" />
+        <text x="${cx}" y="18" text-anchor="middle" fill="#9BA78E" font-size="11.5" font-weight="700">0</text>
+        <text x="245" y="${cy + 4}" text-anchor="middle" fill="#9BA78E" font-size="11.5" font-weight="700">6</text>
+        <text x="${cx}" y="250" text-anchor="middle" fill="#9BA78E" font-size="11.5" font-weight="700">12</text>
+        <text x="15" y="${cy + 4}" text-anchor="middle" fill="#9BA78E" font-size="11.5" font-weight="700">18</text>
+        ${spokes.join('')}
+        <text class="m3-clock-center-time" x="${cx}" y="${cy - 1}" text-anchor="middle" fill="#E9EEDF" font-size="25" font-weight="800" style="font-variant-numeric:tabular-nums;">${escapeHTML(peakLabel)}</text>
+        <text class="m3-clock-center-sub" x="${cx}" y="${cy + 16}" text-anchor="middle" fill="#9BA78E" font-size="9.8" font-weight="600">${escapeHTML(peakSub)}</text>
+      </svg>
+    </div>
+  `;
+}
+
+function hydrateListeningClock(container) {
+  if (!container || typeof container.querySelectorAll !== 'function') return;
+  container.querySelectorAll('.m3-clock-dial-wrap').forEach(wrap => {
+    const timeEl = wrap.querySelector('.m3-clock-center-time');
+    const subEl = wrap.querySelector('.m3-clock-center-sub');
+    const defTime = wrap.getAttribute('data-default-time') || '—:——';
+    const defSub = wrap.getAttribute('data-default-sub') || 'play music to calibrate';
+    const spokes = wrap.querySelectorAll('.m3-clock-spoke');
+    const showSpoke = (sp) => {
+      spokes.forEach(s => s.classList.toggle('is-hovered', s === sp));
+      if (timeEl) timeEl.textContent = sp.getAttribute('data-hh') || defTime;
+      const ms = Number(sp.getAttribute('data-ms')) || 0;
+      const dur = sp.getAttribute('data-dur') || '0 min';
+      const period = sp.getAttribute('data-period') || '';
+      if (subEl) subEl.textContent = ms > 0 ? `${dur} · ${period}` : `quiet · ${period}`;
+    };
+    const reset = () => {
+      spokes.forEach(s => s.classList.remove('is-hovered'));
+      if (timeEl) timeEl.textContent = defTime;
+      if (subEl) subEl.textContent = defSub;
+    };
+    spokes.forEach(sp => {
+      sp.addEventListener('mouseenter', () => showSpoke(sp));
+      sp.addEventListener('focus', () => showSpoke(sp));
+      sp.addEventListener('click', (e) => { e.stopPropagation(); showSpoke(sp); });
+    });
+    wrap.addEventListener('mouseleave', reset);
   });
 }
 
@@ -11582,117 +13816,204 @@ function renderReplayView(container) {
   const topAlbum = snap?.topAlbum?.title || ((topTrack?.album && topTrack.album !== 'YouTube Music') ? topTrack.album : 'Singles & Mixes');
   const totalMinutes = snap ? snap.totalMinutes : 0;
   const totalHours = snap ? snap.totalHours : Math.floor(totalMinutes / 60);
+  const listenedFormatted = formatHoursMinutes(totalMinutes, true);
   const sourceCaption = snap?.sourceLabel || 'Play tracks or sign in to YouTube Music';
   const listenerName = (liveAccount && liveAccount.isLoggedIn && liveAccount.name) ? liveAccount.name.toUpperCase() : 'DEJA LISTENER';
 
   const topGenres = (snap && Array.isArray(snap.topGenres) && snap.topGenres.length > 0)
     ? snap.topGenres
     : [];
+  const hourMs = getListeningHoursHistogram(snap);
+  const streak = computeListeningStreak();
+
+  // Real 12-month listening breakdown
+  const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  const monthMinutes = new Array(12).fill(0);
+  if (snap && Array.isArray(snap.monthlyMinutes) && snap.monthlyMinutes.length === 12) {
+    for (let i = 0; i < 12; i++) monthMinutes[i] = Math.max(0, Number(snap.monthlyMinutes[i]) || 0);
+  } else if (typeof peakLocalBuckets !== 'undefined' && Array.isArray(peakLocalBuckets)) {
+    const targetYear = String(snap?.year || new Date().getFullYear());
+    peakLocalBuckets.forEach(b => {
+      if (!b || typeof b.month !== 'string' || !b.month.startsWith(targetYear + '-')) return;
+      const mIdx = parseInt(b.month.slice(5, 7), 10) - 1;
+      if (mIdx >= 0 && mIdx < 12) {
+        const ms = Number(b.totalMs) || (Array.isArray(b.hours) ? b.hours.reduce((a, c) => a + (Number(c) || 0), 0) : 0);
+        monthMinutes[mIdx] += Math.round(ms / 60000);
+      }
+    });
+  }
+  const maxMonthMin = Math.max(1, ...monthMinutes);
+  const activeMonthCount = monthMinutes.filter(v => v > 0).length;
 
   container.innerHTML = `
-    <div class="bitchord-settings-screen">
-      <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 18px;">
+    <div class="bitchord-settings-screen m3-replay-screen">
+      <div class="m3-view-header-row" style="margin-bottom: 18px;">
         <div>
-          <h1 class="bitchord-settings-title" style="margin-bottom:4px;">Replay</h1>
-          <p style="color:var(--text-secondary); font-size:14px; margin:0 0 0 4px;">${escapeHTML(sourceCaption)}</p>
+          <h1 class="bitchord-settings-title m3-page-title" style="margin-bottom:4px;">Replay &amp; Listening Clock</h1>
+          <p class="m3-view-subtitle" style="margin:0 0 0 2px;">${escapeHTML(sourceCaption)} · real duration-weighted stats</p>
         </div>
+        <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-replay-refresh">
+          <span>Refresh Stats</span>
+        </button>
       </div>
 
       ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('replay', true) : ''}
 
-      <div class="bitchord-replay-grid">
-        <div class="bitchord-replay-card purple">
-          <div class="bitchord-replay-top">
-            <span>YOUR LISTENING EXPERIENCE</span>
-            <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
-          </div>
-          <div>
-            <div class="bitchord-replay-main-val">${totalMinutes.toLocaleString('en-US')}</div>
-            <div class="bitchord-replay-main-label">MINUTES LISTENED</div>
-          </div>
-          <div class="bitchord-replay-bottom">
+      <div class="m3-replay-split">
+        <!-- Left: Iconic 24-Hour Listening Clock (sage-darkroom) -->
+        <section class="m3-clock-card" aria-label="24-Hour Listening Clock">
+          <div class="m3-clock-header">
+            <div class="m3-clock-icon" aria-hidden="true">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="9"/><polyline points="12 7 12 12 15.5 14"/></svg>
+            </div>
             <div>
-              <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>${totalHours.toLocaleString('en-US')} hrs &middot; ${snap ? snap.distinctSongs : allPool.length} tracks</div>
-            </div>
-            <div style="text-align:right;">
-              <div style="font-size:9px; opacity:0.7;">YEAR</div>
-              <div style="font-weight:700;">2026</div>
+              <h2 class="m3-clock-title">Listening Clock</h2>
+              <p class="m3-clock-sub">When your music plays most</p>
             </div>
           </div>
-        </div>
 
-        <div class="bitchord-replay-card amber">
-          <div class="bitchord-replay-top">
-            <span>YOUR LISTENING EXPERIENCE</span>
-            <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
-          </div>
-          <div>
-            <div class="bitchord-replay-main-val">${escapeHTML(topArtist)}</div>
-            <div class="bitchord-replay-main-label">TOP ARTIST</div>
-          </div>
-          <div class="bitchord-replay-bottom">
-            <div>
-              <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>${snap?.topArtist ? `${snap.topArtist.plays.toLocaleString('en-US')} plays · ${snap.topArtist.minutes.toLocaleString('en-US')} min` : 'Most streamed artist in rotation'}</div>
-            </div>
-            <div style="text-align:right;">
-              <div style="font-size:9px; opacity:0.7;">RANK</div>
-              <div style="font-weight:700;">#1</div>
-            </div>
-          </div>
-        </div>
+          ${buildListeningClockSVG(hourMs, { size: 256 })}
 
-        <div class="bitchord-replay-card crimson">
-          <div class="bitchord-replay-top">
-            <span>YOUR LISTENING EXPERIENCE</span>
-            <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
-          </div>
-          <div>
-            <div class="bitchord-replay-main-val">${escapeHTML(topTrack?.title || 'No track yet')}</div>
-            <div class="bitchord-replay-main-label">TOP TRACK</div>
-          </div>
-          <div class="bitchord-replay-bottom">
-            <div>
-              <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>${escapeHTML(topTrack?.artist || topArtist)}</div>
+          <div class="m3-clock-tiles">
+            <div class="m3-clock-tile">
+              <div class="m3-clock-tile-label">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>
+                <span>Listened</span>
+              </div>
+              <div class="m3-clock-tile-val">${escapeHTML(listenedFormatted)}</div>
+              <div class="m3-clock-tile-sub">${snap?.scopeLabel ? escapeHTML(snap.scopeLabel) : 'this year'}</div>
             </div>
-            <div style="text-align:right;">
-              <div style="font-size:9px; opacity:0.7;">RANK</div>
-              <div style="font-weight:700;">#1</div>
+            <div class="m3-clock-tile is-streak">
+              <div class="m3-clock-tile-label">
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2c.7 3.2-1.8 5.2-1.8 7.5 0 1.3 1 2.2 2.2 2.2 1.8 0 2.9-1.8 2.6-4.1 2.5 1.8 4 4.6 4 7.4a7 7 0 1 1-14 0c0-4.3 3.1-7.8 7-13z"/></svg>
+                <span>Streak</span>
+              </div>
+              <div class="m3-clock-tile-val">${streak.currentDays} ${streak.currentDays === 1 ? 'day' : 'days'}</div>
+              <div class="m3-clock-tile-sub">Best: ${streak.bestDays} ${streak.bestDays === 1 ? 'day' : 'days'}</div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="bitchord-replay-card ocean">
-          <div class="bitchord-replay-top">
-            <span>YOUR LISTENING EXPERIENCE</span>
-            <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
-          </div>
-          <div>
-            <div class="bitchord-replay-main-val">${escapeHTML(topAlbum)}</div>
-            <div class="bitchord-replay-main-label">TOP ALBUM</div>
-          </div>
-          <div class="bitchord-replay-bottom">
-            <div>
-              <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>${snap?.topAlbum ? `${snap.topAlbum.plays.toLocaleString('en-US')} plays` : 'Heavy rotation collection'}</div>
+        <!-- Right: 4 Core Metric Cards -->
+        <div class="m3-replay-right-col">
+          <div class="bitchord-replay-grid m3-replay-metrics-2x2">
+            <div class="bitchord-replay-card purple">
+              <div class="bitchord-replay-top">
+                <span>YOUR LISTENING EXPERIENCE</span>
+                <img src="../../assets/logo.png" alt="Deja" class="bitchord-replay-logo" />
+              </div>
+              <div>
+                <div class="bitchord-replay-main-val" style="font-variant-numeric:tabular-nums;">${totalMinutes.toLocaleString('en-US')}</div>
+                <div class="bitchord-replay-main-label">MINUTES LISTENED</div>
+              </div>
+              <div class="bitchord-replay-bottom">
+                <div>
+                  <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
+                  <div>${totalHours.toLocaleString('en-US')} hrs &middot; ${snap ? snap.distinctSongs : allPool.length} tracks</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:9px; opacity:0.7;">YEAR</div>
+                  <div style="font-weight:700;">2026</div>
+                </div>
+              </div>
             </div>
-            <div style="text-align:right;">
-              <div style="font-size:9px; opacity:0.7;">RANK</div>
-              <div style="font-weight:700;">#1</div>
+
+            <div class="bitchord-replay-card amber">
+              <div class="bitchord-replay-top">
+                <span>YOUR LISTENING EXPERIENCE</span>
+                <img src="../../assets/logo.png" alt="Deja" class="bitchord-replay-logo" />
+              </div>
+              <div>
+                <div class="bitchord-replay-main-val">${escapeHTML(topArtist)}</div>
+                <div class="bitchord-replay-main-label">TOP ARTIST</div>
+              </div>
+              <div class="bitchord-replay-bottom">
+                <div>
+                  <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
+                  <div>${snap?.topArtist ? `${snap.topArtist.plays.toLocaleString('en-US')} plays · ${snap.topArtist.minutes.toLocaleString('en-US')} min` : 'Most streamed artist in rotation'}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:9px; opacity:0.7;">RANK</div>
+                  <div style="font-weight:700;">#1</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bitchord-replay-card crimson">
+              <div class="bitchord-replay-top">
+                <span>YOUR LISTENING EXPERIENCE</span>
+                <img src="../../assets/logo.png" alt="Deja" class="bitchord-replay-logo" />
+              </div>
+              <div>
+                <div class="bitchord-replay-main-val">${escapeHTML(topTrack?.title || 'No track yet')}</div>
+                <div class="bitchord-replay-main-label">TOP TRACK</div>
+              </div>
+              <div class="bitchord-replay-bottom">
+                <div>
+                  <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
+                  <div>${escapeHTML(topTrack?.artist || topArtist)}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:9px; opacity:0.7;">RANK</div>
+                  <div style="font-weight:700;">#1</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="bitchord-replay-card ocean">
+              <div class="bitchord-replay-top">
+                <span>YOUR LISTENING EXPERIENCE</span>
+                <img src="../../assets/logo.png" alt="Deja" class="bitchord-replay-logo" />
+              </div>
+              <div>
+                <div class="bitchord-replay-main-val">${escapeHTML(topAlbum)}</div>
+                <div class="bitchord-replay-main-label">TOP ALBUM</div>
+              </div>
+              <div class="bitchord-replay-bottom">
+                <div>
+                  <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
+                  <div>${snap?.topAlbum ? `${snap.topAlbum.plays.toLocaleString('en-US')} plays` : 'Heavy rotation collection'}</div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:9px; opacity:0.7;">RANK</div>
+                  <div style="font-weight:700;">#1</div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- 12-Month Listening Activity Strip -->
+      <section class="m3-monthly-strip-card">
+        <div class="m3-monthly-strip-head">
+          <h3 class="bc-section-heading" style="margin:0; font-size:16px;">2026 Monthly Activity</h3>
+          <span class="m3-view-subtitle" style="margin:0;">${activeMonthCount > 0 ? `${activeMonthCount} active ${activeMonthCount === 1 ? 'month' : 'months'}` : 'Recorded locally as you listen'}</span>
+        </div>
+        <div class="m3-monthly-bars">
+          ${monthNames.map((mn, i) => {
+            const val = monthMinutes[i];
+            const hPct = val > 0 ? Math.max(12, Math.round((val / maxMonthMin) * 100)) : 8;
+            const isMax = val > 0 && val === maxMonthMin;
+            return `
+              <div class="m3-month-col ${isMax ? 'is-peak' : ''}" title="${mn}: ${formatHoursMinutes(val, true)}">
+                <div class="m3-month-bar-track">
+                  <div class="m3-month-bar-fill ${val > 0 ? 'has-data' : ''}" style="height:${hPct}%;"></div>
+                </div>
+                <span class="m3-month-label">${mn}</span>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </section>
+
       ${bitchordSettings.replayGenres !== false ? `
-        <div class="section-header" style="margin-top:18px;">
+        <div class="section-header" style="margin-top:22px;">
           <span class="section-title">Top Genres</span>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px;" id="replay-top-genres">
           ${topGenres.length > 0 ? topGenres.map((g, i) => `
-            <span class="bitchord-settings-badge ${i === 0 ? 'green' : ''}" style="padding:6px 14px; font-size:12.5px;">#${i + 1} ${escapeHTML(g)}</span>
+            <span class="bitchord-settings-badge ${i === 0 ? 'green' : ''}" style="padding:7px 14px; font-size:12.5px;">#${i + 1} ${escapeHTML(g)}</span>
           `).join('') : `
             <span style="font-size:13px; color:var(--text-secondary);">Listening across ${snap ? snap.distinctArtists : 0} artists · sync YouTube Music Recap for genre tags</span>
           `}
@@ -11706,7 +14027,7 @@ function renderReplayView(container) {
         ${allPool.slice(0, 12).map((s, idx) => `
           <div class="bitchord-search-song-row" data-replay-idx="${idx}">
             <div class="bitchord-song-row-art-wrap">
-              <img class="bitchord-song-row-art" src="${escapeHTML(s.cover || '')}" alt="${escapeHTML(s.title)}" loading="lazy" />
+              <img class="bitchord-song-row-art" src="${escapeHTML(upscaleArtworkUrl(s.cover, s.videoId, 120))}" alt="${escapeHTML(s.title)}" loading="lazy" onerror="this.src='../../assets/icon.png'" />
               <div class="bitchord-song-row-play">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
               </div>
@@ -11715,6 +14036,7 @@ function renderReplayView(container) {
               <div class="bitchord-song-row-title">${escapeHTML(s.title)}</div>
               <div class="bitchord-song-row-sub">${escapeHTML(s.artist || 'YouTube Music')}${s.effectivePlays ? ` · ${s.effectivePlays.toLocaleString('en-US')} plays` : ''}</div>
             </div>
+            <div class="m3-replay-row-stars">${buildStarRatingHTML(s, idx)}</div>
             <div class="bitchord-song-row-right">
               <span class="bitchord-song-row-dur">#${idx + 1}</span>
             </div>
@@ -11727,12 +14049,281 @@ function renderReplayView(container) {
   if (typeof hydratePeakEntryBanners === 'function') {
     hydratePeakEntryBanners(container);
   }
+  hydrateListeningClock(container);
+
+  const btnRefresh = (typeof container.querySelector === 'function') ? container.querySelector('#btn-replay-refresh') : null;
+  if (btnRefresh) {
+    btnRefresh.onclick = async () => {
+      btnRefresh.disabled = true;
+      btnRefresh.textContent = 'Syncing…';
+      try {
+        if (typeof prefetchPeakRecap === 'function') await prefetchPeakRecap(true);
+      } catch {}
+      renderReplayView(container);
+      showToast('Listening stats updated');
+    };
+  }
 
   const replayTracks = allPool.slice(0, 12);
-  container.querySelectorAll('[data-replay-idx]').forEach(row => {
-    row.onclick = () => {
+  bindStarRatingHandlers(container, (ref) => replayTracks[Number(ref)]);
+  if (typeof container.querySelectorAll === 'function') {
+    container.querySelectorAll('[data-replay-idx]').forEach(row => {
       const idx = Number(row.getAttribute('data-replay-idx'));
-      if (replayTracks[idx]) playTrackList(replayTracks, idx);
+      const tr = replayTracks[idx];
+      if (tr) attachTrackContextMenu(row, tr);
+      row.onclick = (e) => {
+        if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('button, .m3-star-rating')) return;
+        if (tr) playTrackList(replayTracks, idx);
+      };
+    });
+  }
+}
+
+// ============================================================================
+// Dedicated Full-Page Local Music Library View
+// ============================================================================
+let localMusicFormatFilter = 'ALL';
+let localMusicSearchQuery = '';
+let localMusicSortCol = 'title';
+let localMusicSortDir = 'asc';
+let isScanningLocalMusicView = false;
+
+function renderLocalMusicView(container) {
+  if (!container) return;
+  const allLocal = (Array.isArray(scannedLocalMusicTracks) ? scannedLocalMusicTracks : [])
+    .map((tr, i) => normalizeLocalMusicTrack(tr, i))
+    .filter(Boolean);
+
+  const formatGroups = [
+    { id: 'ALL', label: 'All' },
+    { id: 'FLAC', label: 'FLAC' },
+    { id: 'MP3', label: 'MP3' },
+    { id: 'M4A', label: 'M4A / AAC' },
+    { id: 'WAV', label: 'WAV' },
+    { id: 'OPUS', label: 'OPUS / OGG' }
+  ];
+
+  const matchesFormat = (ext) => {
+    if (localMusicFormatFilter === 'ALL') return true;
+    const up = String(ext || '').toUpperCase();
+    if (localMusicFormatFilter === 'M4A') return up === 'M4A' || up === 'AAC' || up === 'ALAC' || up === 'MP4';
+    if (localMusicFormatFilter === 'OPUS') return up === 'OPUS' || up === 'OGG';
+    return up === localMusicFormatFilter;
+  };
+
+  const q = (localMusicSearchQuery || '').trim().toLowerCase();
+  const filtered = allLocal.filter(t => {
+    if (!matchesFormat(t.ext)) return false;
+    if (!q) return true;
+    return String(t.title || '').toLowerCase().includes(q) ||
+           String(t.artist || '').toLowerCase().includes(q) ||
+           String(t.album || '').toLowerCase().includes(q) ||
+           String(t.ext || '').toLowerCase().includes(q);
+  });
+
+  const dir = localMusicSortDir === 'desc' ? -1 : 1;
+  filtered.sort((a, b) => {
+    if (localMusicSortCol === 'artist') return dir * String(a.artist || '').localeCompare(String(b.artist || ''));
+    if (localMusicSortCol === 'ext') return dir * String(a.ext || '').localeCompare(String(b.ext || ''));
+    if (localMusicSortCol === 'rating') return dir * (getTrackRating(a) - getTrackRating(b));
+    if (localMusicSortCol === 'duration') return dir * ((Number(a.duration) || 0) - (Number(b.duration) || 0));
+    return dir * String(a.title || '').localeCompare(String(b.title || ''));
+  });
+
+  const totalBytes = allLocal.reduce((s, t) => s + (Number(t.fileSize) || 0), 0);
+  const totalMbLabel = totalBytes > 0 ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : formatDurationSummary(allLocal);
+  const arrowFor = (col) => localMusicSortCol === col ? (localMusicSortDir === 'asc' ? ' ↑' : ' ↓') : '';
+
+  container.innerHTML = `
+    <div class="m3-view-pad">
+      <div class="m3-view-header-row" style="margin-bottom: 14px;">
+        <div>
+          <h1 class="bc-screen-large-title m3-page-title" style="margin:0 0 6px 0;">Local Music</h1>
+          <div class="m3-folder-chip-row">
+            <span class="m3-folder-chip" title="${escapeHTML(bitchordSettings.localMusicFolder || 'All Audio Folders (~/Music)')}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <span>${escapeHTML(bitchordSettings.localMusicFolder || 'All Audio Folders (~/Music)')}</span>
+            </span>
+            <span class="m3-view-subtitle" style="margin:0;">${allLocal.length} ${allLocal.length === 1 ? 'file' : 'files'} · ${escapeHTML(totalMbLabel)}</span>
+          </div>
+        </div>
+        <div class="m3-view-header-actions">
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-local-choose-folder">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            <span>Choose Folder</span>
+          </button>
+          <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-local-rescan" ${isScanningLocalMusicView ? 'disabled' : ''}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+            <span>${isScanningLocalMusicView ? 'Scanning…' : 'Rescan Library'}</span>
+          </button>
+          ${filtered.length > 0 ? `
+            <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-local-play-all">Play All</button>
+            <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-local-shuffle">Shuffle</button>
+          ` : ''}
+        </div>
+      </div>
+
+      <div class="m3-table-toolbar">
+        <div class="search-filters-bar" style="margin:0;">
+          ${formatGroups.map(fg => `
+            <button type="button" class="search-filter-pill ${localMusicFormatFilter === fg.id ? 'active' : ''}" data-local-fmt="${fg.id}">${fg.label}</button>
+          `).join('')}
+        </div>
+        <div class="m3-inline-filter-wrap">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+          <input type="text" id="local-music-filter-input" class="m3-inline-filter-input" placeholder="Search local files…" value="${escapeHTML(localMusicSearchQuery)}" autocomplete="off" />
+        </div>
+      </div>
+
+      ${filtered.length > 0 ? `
+        <div class="songs-table-container m3-songs-table">
+          <div class="songs-table-header m3-songs-cols">
+            <span>#</span>
+            <span class="m3-sort-col ${localMusicSortCol === 'title' ? 'is-sorted' : ''}" data-local-sort="title">Title${arrowFor('title')}</span>
+            <span class="m3-sort-col ${localMusicSortCol === 'artist' ? 'is-sorted' : ''}" data-local-sort="artist">Artist${arrowFor('artist')}</span>
+            <span class="m3-sort-col ${localMusicSortCol === 'ext' ? 'is-sorted' : ''}" data-local-sort="ext">Format${arrowFor('ext')}</span>
+            <span class="m3-sort-col ${localMusicSortCol === 'rating' ? 'is-sorted' : ''}" data-local-sort="rating">Rating${arrowFor('rating')}</span>
+            <span class="m3-sort-col ${localMusicSortCol === 'duration' ? 'is-sorted' : ''}" data-local-sort="duration" style="text-align:right;">Duration${arrowFor('duration')}</span>
+            <span style="text-align:center;">More</span>
+          </div>
+          ${filtered.map((t, idx) => {
+            const sizeStr = t.fileSize > 0 ? ` · ${(t.fileSize / (1024 * 1024)).toFixed(1)} MB` : '';
+            return `
+              <div class="song-row m3-songs-cols" data-local-row="${idx}">
+                <span class="song-number">
+                  <span class="m3-row-num-text">${idx + 1}</span>
+                  <span class="m3-row-hover-play" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg></span>
+                </span>
+                <div class="song-title-cell">
+                  <img src="${escapeHTML(t.cover || '../../assets/icon.png')}" class="song-cell-thumb" alt="${escapeHTML(t.title)}" onerror="this.src='../../assets/icon.png'">
+                  <span class="song-title">${escapeHTML(t.title)}</span>
+                </div>
+                <span class="song-artist-cell">${escapeHTML(t.artist)}</span>
+                <span class="song-album-cell"><span class="m3-format-chip">${escapeHTML(t.ext)}</span><span style="opacity:0.65; font-size:11.5px;">${escapeHTML(sizeStr)}</span></span>
+                <div class="song-rating-cell">${buildStarRatingHTML(t, idx)}</div>
+                <span class="song-duration-cell" style="text-align:right;">${escapeHTML(formatTime(t.duration || 0))}</span>
+                <div class="m3-row-actions" style="justify-content:center;">
+                  <button type="button" class="song-more-btn" data-local-more="${idx}" title="More Actions">•••</button>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      ` : `
+        <div class="m3-empty-state">
+          <div class="m3-empty-badge">
+            <svg class="m3-empty-cookie" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+            <svg class="m3-empty-glyph" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><path d="M12 11v5"/><circle cx="10" cy="16" r="1.5"/></svg>
+          </div>
+          <h3>${allLocal.length === 0 ? 'No local audio files scanned yet' : 'No files match this filter'}</h3>
+          <p>${allLocal.length === 0
+            ? 'Pick your Windows Music folder or click Rescan Library to play FLAC, ALAC, WAV, MP3, and Opus tracks natively offline.'
+            : 'Try switching format filter back to All or clearing the search box.'}</p>
+          ${allLocal.length === 0 ? `
+            <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-local-empty-scan">
+              <span>Scan My Music Folder</span>
+            </button>
+          ` : ''}
+        </div>
+      `}
+    </div>
+  `;
+
+  const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
+  const doScan = async () => {
+    if (!api?.scanLocalMusic || isScanningLocalMusicView) return;
+    isScanningLocalMusicView = true;
+    renderLocalMusicView(container);
+    try {
+      const res = await api.scanLocalMusic({
+        folder: bitchordSettings.localMusicFolder,
+        filterNonMusicAudio: bitchordSettings.filterNonMusicAudio
+      });
+      scannedLocalMusicTracks = Array.isArray(res?.tracks) ? res.tracks : [];
+      showToast(`Found ${scannedLocalMusicTracks.length} local audio ${scannedLocalMusicTracks.length === 1 ? 'file' : 'files'}`);
+    } catch {
+      showToast('Could not scan local folder');
+    } finally {
+      isScanningLocalMusicView = false;
+      if (currentView === 'local-music') renderLocalMusicView(container);
+    }
+  };
+
+  const qLoc = (sel) => (typeof container.querySelector === 'function') ? container.querySelector(sel) : null;
+  const qLocAll = (sel) => (typeof container.querySelectorAll === 'function') ? container.querySelectorAll(sel) : [];
+
+  const btnChoose = qLoc('#btn-local-choose-folder');
+  if (btnChoose) {
+    btnChoose.onclick = async () => {
+      if (!api?.selectLocalMusicFolder) return;
+      try {
+        const res = await api.selectLocalMusicFolder();
+        if (res && res.folder) {
+          bitchordSettings.localMusicFolder = res.folder;
+          saveBitChordSettings();
+          await doScan();
+        }
+      } catch {}
+    };
+  }
+  const btnRescan = qLoc('#btn-local-rescan');
+  if (btnRescan) btnRescan.onclick = doScan;
+  const btnEmptyScan = qLoc('#btn-local-empty-scan');
+  if (btnEmptyScan) btnEmptyScan.onclick = doScan;
+
+  const btnPlayAll = qLoc('#btn-local-play-all');
+  if (btnPlayAll) btnPlayAll.onclick = () => { if (filtered.length) playTrackList(filtered, 0); };
+  const btnShuf = qLoc('#btn-local-shuffle');
+  if (btnShuf) btnShuf.onclick = () => { if (filtered.length) playTrackList(filtered, 0, { shuffle: true }); };
+
+  qLocAll('[data-local-fmt]').forEach(btn => {
+    btn.onclick = () => {
+      localMusicFormatFilter = btn.getAttribute('data-local-fmt') || 'ALL';
+      renderLocalMusicView(container);
+    };
+  });
+  const filterIn = qLoc('#local-music-filter-input');
+  if (filterIn) {
+    filterIn.oninput = (e) => {
+      const pos = filterIn.selectionStart || 0;
+      localMusicSearchQuery = e.target.value;
+      renderLocalMusicView(container);
+      const nextIn = qLoc('#local-music-filter-input');
+      if (nextIn) {
+        nextIn.focus();
+        try { nextIn.setSelectionRange(pos, pos); } catch {}
+      }
+    };
+  }
+  qLocAll('[data-local-sort]').forEach(hdr => {
+    hdr.onclick = () => {
+      const col = hdr.getAttribute('data-local-sort');
+      if (localMusicSortCol === col) {
+        localMusicSortDir = localMusicSortDir === 'asc' ? 'desc' : 'asc';
+      } else {
+        localMusicSortCol = col;
+        localMusicSortDir = (col === 'rating' || col === 'duration') ? 'desc' : 'asc';
+      }
+      renderLocalMusicView(container);
+    };
+  });
+
+  bindStarRatingHandlers(container, (ref) => filtered[Number(ref)]);
+  qLocAll('[data-local-row]').forEach(row => {
+    const idx = Number(row.getAttribute('data-local-row'));
+    const tr = filtered[idx];
+    if (!tr) return;
+    attachTrackContextMenu(row, tr);
+    row.onclick = (e) => {
+      if (e && e.target && typeof e.target.closest === 'function' && e.target.closest('button, .m3-star-rating')) return;
+      if (tr.fileUrl) playTrackList(filtered, idx);
+    };
+  });
+  qLocAll('[data-local-more]').forEach(btn => {
+    btn.onclick = (e) => {
+      e.stopPropagation();
+      const tr = filtered[Number(btn.getAttribute('data-local-more'))];
+      if (tr) openSongMenu(e, tr);
     };
   });
 }
@@ -11877,23 +14468,43 @@ async function triggerTrackDownload(track) {
   }
 }
 
+let downloadsFilterQuery = '';
+
 function renderDownloadsView(container) {
   if (!container) return;
   const activeTrack = CATALOGUE_TRACKS[currentIndex] || CATALOGUE_TRACKS[0];
+  const totalBytes = downloadedTracksList.reduce((sum, item) => sum + (Number(item?.fileSize) || 0), 0);
+  const totalMbStr = totalBytes > 0 ? `${(totalBytes / (1024 * 1024)).toFixed(1)} MB` : '0.0 MB';
+  const dq = (downloadsFilterQuery || '').trim().toLowerCase();
+  const visibleDl = dq
+    ? downloadedTracksList.filter(it =>
+        String(it.title || '').toLowerCase().includes(dq) ||
+        String(it.artist || '').toLowerCase().includes(dq) ||
+        String(it.album || '').toLowerCase().includes(dq)
+      )
+    : downloadedTracksList;
 
   container.innerHTML = `
     <div class="bitchord-settings-screen">
-      <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:12px; margin-bottom: 22px;">
+      <div class="m3-view-header-row" style="margin-bottom: 16px;">
         <div>
-          <h1 class="bitchord-settings-title" style="margin-bottom:4px;">Downloads</h1>
-          <p style="color:var(--text-secondary); font-size:14px; margin:0 0 0 4px;">Offline audio tracks saved to <code>${escapeHTML(downloadsFolderPath)}</code></p>
+          <h1 class="bitchord-settings-title m3-page-title" style="margin-bottom:6px;">Downloads</h1>
+          <div class="m3-folder-chip-row">
+            <span class="m3-folder-chip">${downloadedTracksList.length} saved ${downloadedTracksList.length === 1 ? 'track' : 'tracks'}</span>
+            <span class="m3-folder-chip">${escapeHTML(totalMbStr)}</span>
+            <span class="m3-folder-chip">${escapeHTML(downloadsFolderPath)}</span>
+          </div>
         </div>
-        <div style="display:flex; align-items:center; gap:10px;">
-          <button class="btn-apple-primary" id="btn-dl-view-current" style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border-radius:999px; font-weight:600; cursor:pointer;">
+        <div class="m3-view-header-actions">
+          ${downloadedTracksList.length > 0 ? `
+            <button type="button" class="btn-apple-primary m3-squish-btn" id="btn-dl-play-all">Play All Offline</button>
+            <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-dl-shuffle-all">Shuffle Offline</button>
+          ` : ''}
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-dl-view-current">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
             <span>Download "${escapeHTML(activeTrack ? activeTrack.title : 'Current Song')}"</span>
           </button>
-          <button class="btn-apple-secondary" id="btn-dl-view-open-folder" style="display:inline-flex; align-items:center; gap:7px; padding:9px 16px; border-radius:999px; font-weight:600; cursor:pointer;">
+          <button type="button" class="btn-apple-secondary m3-squish-btn" id="btn-dl-view-open-folder">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
             <span>Open Folder</span>
           </button>
@@ -11901,27 +14512,33 @@ function renderDownloadsView(container) {
       </div>
 
       ${downloadedTracksList.length > 0 ? `
+        <div class="m3-table-toolbar" style="justify-content:flex-end;">
+          <div class="m3-inline-filter-wrap">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="downloads-filter-input" class="m3-inline-filter-input" placeholder="Filter downloads…" value="${escapeHTML(downloadsFilterQuery)}" autocomplete="off" />
+          </div>
+        </div>
         <div class="bitchord-search-song-list">
-          ${downloadedTracksList.map((item, idx) => {
+          ${visibleDl.map((item, idx) => {
             const sizeMb = item.fileSize ? (item.fileSize / (1024 * 1024)).toFixed(1) + ' MB' : 'Offline';
-            const coverUrl = upscaleArtworkUrl(item.cover, item.videoId);
+            const coverUrl = upscaleArtworkUrl(item.cover, item.videoId, 120);
             return `
               <div class="bitchord-search-song-row" data-dl-idx="${idx}">
                 <div class="bitchord-song-row-art-wrap">
-                  <img class="bitchord-song-row-art" src="${escapeHTML(coverUrl)}" alt="${escapeHTML(item.title)}" />
+                  <img class="bitchord-song-row-art" src="${escapeHTML(coverUrl)}" alt="${escapeHTML(item.title)}" onerror="this.src='../../assets/icon.png'" />
                   <div class="bitchord-song-row-play">
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor"><polygon points="5 3 19 12 5 21 5 3"></polygon></svg>
                   </div>
                 </div>
                 <div class="bitchord-song-row-meta">
                   <div class="bitchord-song-row-title">${escapeHTML(item.title)}</div>
-                  <div class="bitchord-song-row-sub">${escapeHTML(item.artist)} • ${escapeHTML(item.album || 'Downloaded')}</div>
+                  <div class="bitchord-song-row-sub">${escapeHTML(item.artist)} · ${escapeHTML(item.album || 'Downloaded')}</div>
                 </div>
                 <span class="bitchord-settings-badge green">${escapeHTML(sizeMb)}</span>
-                <button class="bitchord-song-row-action" data-dl-show="${idx}" title="Show in Windows Explorer">
+                <button type="button" class="bitchord-song-row-action" data-dl-show="${idx}" title="Show in Windows Explorer" aria-label="Show in Windows Explorer">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
                 </button>
-                <button class="bitchord-song-row-action" data-dl-delete="${idx}" title="Delete Download">
+                <button type="button" class="bitchord-song-row-action" data-dl-delete="${idx}" title="Delete Download" aria-label="Delete Download">
                   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/></svg>
                 </button>
               </div>
@@ -11929,16 +14546,35 @@ function renderDownloadsView(container) {
           }).join('')}
         </div>
       ` : `
-        <div class="bitchord-settings-card" style="padding: 42px 24px; text-align: center;">
-          <div style="width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,0.06); display:flex; align-items:center; justify-content:center; margin:0 auto 14px auto;">
-            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+        <div class="m3-empty-state">
+          <div class="m3-empty-badge">
+            <svg class="m3-empty-cookie" viewBox="0 0 100 100" aria-hidden="true"><path fill="currentColor" d="${M3_COOKIE_8_PATH}"/></svg>
+            <svg class="m3-empty-glyph" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </div>
-          <h3 style="margin:0 0 6px 0; font-size:17px;">No Downloaded Songs Yet</h3>
-          <p style="margin:0 0 18px 0; color:var(--text-secondary); font-size:13.5px;">Click the download button (↓) on the player bar or click "Download Current Song" above to save tracks to <code>Music/Deja</code>.</p>
+          <h3>No downloaded songs yet</h3>
+          <p>Click the download button on the player dock or right-click any track to save high-quality offline copies to <code>Music/Deja</code>.</p>
         </div>
       `}
     </div>
   `;
+
+  const btnPlayAll = document.getElementById('btn-dl-play-all');
+  if (btnPlayAll) btnPlayAll.onclick = () => { if (visibleDl.length) playTrackList(visibleDl, 0); };
+  const btnShufAll = document.getElementById('btn-dl-shuffle-all');
+  if (btnShufAll) btnShufAll.onclick = () => { if (visibleDl.length) playTrackList(visibleDl, 0, { shuffle: true }); };
+  const dlFilter = document.getElementById('downloads-filter-input');
+  if (dlFilter) {
+    dlFilter.oninput = (e) => {
+      const pos = dlFilter.selectionStart || 0;
+      downloadsFilterQuery = e.target.value;
+      renderDownloadsView(container);
+      const nextIn = document.getElementById('downloads-filter-input');
+      if (nextIn) {
+        nextIn.focus();
+        try { nextIn.setSelectionRange(pos, pos); } catch {}
+      }
+    };
+  }
 
   const btnCur = document.getElementById('btn-dl-view-current');
   if (btnCur) {
@@ -11955,10 +14591,12 @@ function renderDownloadsView(container) {
   }
 
   container.querySelectorAll('[data-dl-idx]').forEach(row => {
+    const idx = Number(row.getAttribute('data-dl-idx'));
+    const item = visibleDl[idx];
+    if (item) attachTrackContextMenu(row, item);
     row.onclick = (e) => {
       if (e.target.closest('[data-dl-show]') || e.target.closest('[data-dl-delete]')) return;
-      const idx = Number(row.getAttribute('data-dl-idx'));
-      if (downloadedTracksList[idx]) playTrackList(downloadedTracksList, idx);
+      if (item) playTrackList(visibleDl, idx);
     };
   });
 
@@ -11966,7 +14604,7 @@ function renderDownloadsView(container) {
     btn.onclick = (e) => {
       e.stopPropagation();
       const idx = Number(btn.getAttribute('data-dl-show'));
-      const item = downloadedTracksList[idx];
+      const item = visibleDl[idx];
       const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
       if (item && api?.openDownloadsFolder) api.openDownloadsFolder(item.filePath);
     };
@@ -11976,7 +14614,7 @@ function renderDownloadsView(container) {
     btn.onclick = async (e) => {
       e.stopPropagation();
       const idx = Number(btn.getAttribute('data-dl-delete'));
-      const item = downloadedTracksList[idx];
+      const item = visibleDl[idx];
       const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
       if (item && api?.deleteDownload) {
         await api.deleteDownload(item.videoId);
@@ -12101,7 +14739,7 @@ async function loadMusicVideoIntoStage(track, targetType) {
   currentResolvedVideoId = streamData.videoId || track.videoId || '';
 
   const badgeLabel = streamData.isCanvas
-    ? (streamData.source || 'Apple Motion')
+    ? (streamData.source || 'Animated Art')
     : 'Video Preview';
 
   if (dockBadge) dockBadge.textContent = badgeLabel;
@@ -12303,7 +14941,7 @@ function handleBitChordUpdateProgress(prog) {
   const primaryBtn = document.getElementById('bitchord-update-btn-primary');
   const secondaryBtn = document.getElementById('bitchord-update-btn-secondary');
   const errEl = document.getElementById('bitchord-update-error');
-  const ver = latestPendingUpdateInfo?.latestVersion || '1.8.0';
+  const ver = latestPendingUpdateInfo?.latestVersion || '1.9.0';
 
   if (prog.state === 'downloading') {
     isUpdateDownloading = true;
@@ -14387,7 +17025,24 @@ if (typeof module !== 'undefined' && module.exports) {
     openPeakRecap,
     closePeakRecap,
     goToPeakSlide,
-    buildPeakEntryBannerHTML
+    buildPeakEntryBannerHTML,
+    getTrackRating,
+    setTrackRating,
+    exportTrackRatings,
+    mergeTrackRatingsImport,
+    openCommandPalette,
+    closeCommandPalette,
+    openShortcutsModal,
+    closeShortcutsModal,
+    renderLocalMusicView,
+    renderSpotView,
+    buildListeningClockSVG,
+    computeListeningStreak,
+    GRAPHIC_EQ_PRESETS_10,
+    applyPlaybackSpeed,
+    resolveSectionSeed,
+    toggleSidebarRail,
+    cycleQuickTheme
   };
 }
 

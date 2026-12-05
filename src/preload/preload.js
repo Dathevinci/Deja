@@ -6,6 +6,7 @@ const { initDejaApplePlayer, initSonoraApplePlayer } = require('./apple-player')
 // Define Deja safe API bridge
 const dejaAPI = {
   windowAction: (action) => ipcRenderer.invoke('window-action', action),
+  setMiniMode: (enabled) => ipcRenderer.invoke('window-set-mini-mode', Boolean(enabled)),
   sendTrackChanged: (track) => ipcRenderer.send('track-changed', track),
   getConfig: (key) => ipcRenderer.invoke('get-config', key),
   setConfig: (keyOrPayload, val) => ipcRenderer.invoke(
@@ -56,6 +57,7 @@ const dejaAPI = {
   clearAudioCache: (opts) => ipcRenderer.invoke('clear-app-cache', opts),
   setFrameRate: (hz) => ipcRenderer.invoke('set-frame-rate', hz),
   updateDiscordSettings: (opts) => ipcRenderer.invoke('update-discord-settings', opts),
+  getDiscordStatus: () => ipcRenderer.invoke('get-discord-status'),
   probeAddonSource: (url) => ipcRenderer.invoke('probe-addon-source', url),
   onUpdateAvailable: (callback) => {
     ipcRenderer.on('update-available', (event, data) => callback(data));
@@ -75,6 +77,9 @@ const dejaAPI = {
   },
   onMiniPlayerChanged: (callback) => {
     ipcRenderer.on('miniplayer-state-changed', (event, isMini) => callback(isMini));
+  },
+  onMaximizedChanged: (callback) => {
+    ipcRenderer.on('window-maximized-changed', (event, isMax) => callback(isMax));
   }
 };
 const sonoraAPI = dejaAPI;

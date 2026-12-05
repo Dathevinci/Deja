@@ -6,223 +6,294 @@
   <title>Deja</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Figtree:wght@300..800&display=swap">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Figtree:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap">
   <link rel="stylesheet" href="preview.css">
 </head>
-<body class="apple-dark bitchord-desktop-shell">
+<body class="apple-dark bitchord-desktop-shell" data-section-seed="violet">
   <div class="app-ambient-backdrop" id="app-ambient-backdrop"></div>
-  <!-- FrostedTopBar -->
-  <header id="deja-titlebar" class="deja-titlebar sonora-titlebar bc-frosted-topbar">
-    <div class="deja-traffic-lights sonora-traffic-lights bc-topbar-left">
-      <button class="deja-btn-traffic sonora-btn-traffic deja-btn-close sonora-btn-close" id="btn-close" title="Close"></button>
-      <button class="deja-btn-traffic sonora-btn-traffic deja-btn-min sonora-btn-min" id="btn-minimize" title="Minimize"></button>
-      <button class="deja-btn-traffic sonora-btn-traffic deja-btn-max sonora-btn-max" id="btn-maximize" title="Maximize"></button>
 
-      <!-- FloatingAppMark (40px circular glass mark with Deja logo) -->
-      <button class="bc-floating-app-mark" id="bc-top-logo-mark" title="Deja Home">
+  <!-- Native Windows Desktop Titlebar (48px) -->
+  <header id="deja-titlebar" class="deja-titlebar sonora-titlebar bc-frosted-topbar">
+    <div class="bc-topbar-left">
+      <!-- Hidden legacy top app mark (preserved for compact layout & test contract) -->
+      <button type="button" class="bc-floating-app-mark" id="bc-top-logo-mark" title="Deja Home" aria-label="Deja Home">
         <img src="../../assets/logo.png" alt="Deja" class="bc-top-wave-svg" onerror="this.src='../../assets/LogoTransparent.svg'" />
       </button>
 
-      <!-- BitChord Pushed-Screen Circular Back Button -->
-      <button class="bc-circle-glass-btn" id="bc-top-back-btn" title="Back" style="display: none;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <!-- Compact Pushed-Screen Back Button -->
+      <button type="button" class="bc-circle-glass-btn" id="bc-top-back-btn" title="Back" aria-label="Back" style="display: none;">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="15 18 9 12 15 6"></polyline>
         </svg>
       </button>
 
+      <!-- Collapsible Sidebar Rail Toggle -->
+      <button type="button" class="m3-topbar-icon-btn" id="btn-toggle-sidebar" title="Toggle Sidebar (Ctrl+B)" aria-label="Toggle Sidebar">
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3" y="3" width="18" height="18" rx="3"></rect>
+          <line x1="9" y1="3" x2="9" y2="21"></line>
+        </svg>
+      </button>
+
+      <!-- History Navigation Arrows -->
       <div class="nav-arrows">
-        <button class="nav-arrow" id="nav-back" title="Back" aria-label="Back">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="nav-arrow" id="nav-back" title="Back" aria-label="Back">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 18 9 12 15 6"></polyline>
           </svg>
         </button>
-        <button class="nav-arrow" id="nav-forward" title="Forward" aria-label="Forward">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <button type="button" class="nav-arrow" id="nav-forward" title="Forward" aria-label="Forward">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="9 18 15 12 9 6"></polyline>
           </svg>
         </button>
       </div>
     </div>
 
+    <!-- Center Zone: Scroll Context Title + Unified Search Pill -->
     <div class="top-center-section bc-topbar-center">
-      <div class="bc-top-collapsed-title" id="bc-top-collapsed-title">Listen Now</div>
+      <div class="bc-top-collapsed-title" id="bc-top-collapsed-title">Home</div>
       <div class="apple-search-box" id="topbar-apple-search-box">
-        <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="11" cy="11" r="8"></circle>
-          <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+        <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.5"></circle>
+          <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
         </svg>
-        <input type="text" id="apple-search-input" placeholder="Artists, Songs, Lyrics and More (Ctrl+K)..." autocomplete="off">
-        <span class="search-shortcut">Ctrl+K</span>
+        <input type="text" id="apple-search-input" placeholder="Search songs, artists, albums, local files..." autocomplete="off" aria-label="Search music and commands">
+        <button type="button" class="search-shortcut" id="btn-search-palette" title="Open Command Palette (Ctrl+K)" aria-label="Open Command Palette">Ctrl+K</button>
         <div class="search-suggestions-dropdown" id="search-suggestions-dropdown" style="display: none;"></div>
       </div>
     </div>
 
+    <!-- Right Zone: Quick Desktop Tools, Account, Native Windows 11 Caption Controls -->
     <div class="top-right-section bc-topbar-right">
-      <button class="top-action-btn bitchord-topbar-update-btn" id="btn-topbar-update" title="Software Update Available" style="display:none;">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="top-action-btn bitchord-topbar-update-btn" id="btn-topbar-update" title="Software Update Available" style="display:none;">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
           <polyline points="7 10 12 15 17 10"></polyline>
           <line x1="12" y1="15" x2="12" y2="3"></line>
         </svg>
-        <span class="bc-upgrade-pill-label">Upgrade</span>
+        <span class="bc-upgrade-pill-label">Update</span>
         <span class="topbar-update-dot"></span>
       </button>
-      <button class="bc-circle-glass-btn" id="bc-top-history-btn" title="Listening History">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9"></circle>
-          <polyline points="12 7 12 12 15.5 14"></polyline>
+
+      <!-- Discord Rich Presence Status Pill -->
+      <button type="button" class="m3-topbar-icon-btn m3-discord-pill" id="btn-discord-status" title="Discord Rich Presence" aria-label="Discord Rich Presence Status">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M19.27 5.33A16.9 16.9 0 0 0 15.1 4a.06.06 0 0 0-.07.03c-.18.32-.38.74-.52 1.07a15.6 15.6 0 0 0-5.02 0 11.4 11.4 0 0 0-.53-1.07.07.07 0 0 0-.07-.03A16.8 16.8 0 0 0 4.72 5.33a.06.06 0 0 0-.03.02C2.03 9.33 1.3 13.21 1.66 17.04a.07.07 0 0 0 .03.05 17 17 0 0 0 5.12 2.59.07.07 0 0 0 .07-.02c.39-.54.74-1.11 1.04-1.71a.06.06 0 0 0-.03-.09 11.2 11.2 0 0 1-1.6-.76.06.06 0 0 1-.01-.11c.11-.08.22-.16.32-.25a.06.06 0 0 1 .06-.01c3.35 1.53 6.98 1.53 10.29 0a.06.06 0 0 1 .06.01c.1.09.21.17.32.25a.06.06 0 0 1-.01.11c-.51.3-1.05.55-1.6.76a.06.06 0 0 0-.03.09c.3.6.65 1.17 1.04 1.71a.07.07 0 0 0 .07.02 17 17 0 0 0 5.13-2.59.07.07 0 0 0 .03-.05c.43-4.43-.72-8.28-3.04-11.69a.05.05 0 0 0-.03-.02ZM8.68 14.69c-1 0-1.82-.92-1.82-2.04s.81-2.04 1.82-2.04c1.02 0 1.84.93 1.82 2.04 0 1.12-.81 2.04-1.82 2.04Zm6.65 0c-1 0-1.82-.92-1.82-2.04s.81-2.04 1.82-2.04c1.02 0 1.84.93 1.82 2.04 0 1.12-.8 2.04-1.82 2.04Z"/>
+        </svg>
+        <span class="m3-status-dot" id="discord-status-dot" aria-hidden="true"></span>
+      </button>
+
+      <!-- Deja Spot (Listen Together) Quick Button -->
+      <button type="button" class="m3-topbar-icon-btn m3-spot-btn" id="btn-topbar-spot" title="Deja Spot — Listen Together" aria-label="Deja Spot Listen Together">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+          <circle cx="9" cy="7" r="4"></circle>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+        </svg>
+        <span class="m3-spot-live-dot" id="spot-live-dot" aria-hidden="true"></span>
+      </button>
+
+      <!-- Quick Theme Toggle -->
+      <button type="button" class="m3-topbar-icon-btn" id="btn-topbar-theme" title="Switch Theme (Dark / Light / OLED)" aria-label="Switch Theme">
+        <svg class="m3-theme-icon-dark" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+        </svg>
+        <svg class="m3-theme-icon-light" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="4.5"></circle>
+          <line x1="12" y1="2" x2="12" y2="4.5"></line>
+          <line x1="12" y1="19.5" x2="12" y2="22"></line>
+          <line x1="4.93" y1="4.93" x2="6.7" y2="6.7"></line>
+          <line x1="17.3" y1="17.3" x2="19.07" y2="19.07"></line>
+          <line x1="2" y1="12" x2="4.5" y2="12"></line>
+          <line x1="19.5" y1="12" x2="22" y2="12"></line>
+          <line x1="4.93" y1="19.07" x2="6.7" y2="17.3"></line>
+          <line x1="17.3" y1="6.7" x2="19.07" y2="4.93"></line>
         </svg>
       </button>
-      <button class="bc-circle-glass-btn" id="bc-top-sort-btn" title="Sort Library (Default)" style="display:none;">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M3 6h18"></path>
-          <path d="M7 12h10"></path>
-          <path d="M10 18h4"></path>
+
+      <!-- Compact Mini-Player Window Toggle (Visible on Desktop) -->
+      <button type="button" class="top-action-btn m3-topbar-icon-btn" id="btn-toggle-miniplayer" title="Mini Player (Alt+M)" aria-label="Toggle Mini Player">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="2" y="4" width="20" height="16" rx="3"></rect>
+          <rect x="11.5" y="10.5" width="8" height="6.5" rx="1.5" fill="currentColor" fill-opacity="0.24"></rect>
         </svg>
       </button>
-      <button class="bc-circle-glass-btn" id="bc-top-downloads-btn" title="Downloads &amp; On Device">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
+
+      <!-- Hidden Legacy Topbar Action Hooks (Preserved for Test & Compact Mode Compatibility) -->
+      <button type="button" class="bc-circle-glass-btn" id="bc-top-history-btn" title="Listening History" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"></circle><polyline points="12 7 12 12 15.5 14"></polyline></svg>
       </button>
-      <button class="bc-circle-glass-btn" id="bc-top-settings-btn" title="Settings">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"></circle>
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-        </svg>
+      <button type="button" class="bc-circle-glass-btn" id="bc-top-sort-btn" title="Sort Library" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"></path><path d="M7 12h10"></path><path d="M10 18h4"></path></svg>
       </button>
-      <button class="top-action-btn" id="btn-toggle-lyrics" title="Live Synced Lyrics" style="display:none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
-          <path d="M8 9h8"></path>
-          <path d="M8 13h6"></path>
-        </svg>
+      <button type="button" class="bc-circle-glass-btn" id="bc-top-downloads-btn" title="Downloads &amp; On Device" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
       </button>
-      <button class="top-action-btn" id="btn-toggle-miniplayer" title="Mini Player" style="display:none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
-          <rect x="12" y="9" width="8" height="6" rx="1" ry="1"></rect>
-        </svg>
+      <button type="button" class="bc-circle-glass-btn" id="bc-top-settings-btn" title="Settings" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
-      <button class="top-action-btn" id="btn-settings" title="Settings" style="display:none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"></circle>
-        </svg>
+      <button type="button" class="top-action-btn" id="btn-toggle-lyrics" title="Live Synced Lyrics" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg>
       </button>
-      <button class="top-action-btn" id="btn-toggle-web" title="Toggle Web / Native Client Mode" style="display:none;">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-        </svg>
+      <button type="button" class="top-action-btn" id="btn-settings" title="Settings" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"></circle></svg>
       </button>
-      <!-- TopBarAccountButton (Circular avatar / sign-in button) -->
-      <div class="user-profile-badge bc-topbar-account-btn" id="btn-login-status" title="YouTube Music Account &amp; Settings">
+      <button type="button" class="top-action-btn" id="btn-toggle-web" title="Switch Client Mode" style="display:none;" tabindex="-1" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle></svg>
+      </button>
+
+      <!-- YouTube Music Account Pill -->
+      <div class="user-profile-badge bc-topbar-account-btn" id="btn-login-status" role="button" tabindex="0" title="YouTube Music Account">
         <span class="profile-avatar" id="user-avatar-text">G</span>
-        <img class="profile-avatar-img" id="user-avatar-img" style="display:none; width: 28px; height: 28px; border-radius: 50%; object-fit: cover;" alt="Avatar" />
+        <img class="profile-avatar-img" id="user-avatar-img" style="display:none;" alt="Account avatar" />
         <span class="premium-pill" id="user-pill-text">Sign In</span>
+      </div>
+
+      <!-- Native Windows 11 Caption Buttons (Minimize / Maximize / Close) -->
+      <div class="deja-win-controls" role="group" aria-label="Window controls">
+        <button type="button" class="deja-win-btn deja-win-min" id="btn-minimize" title="Minimize" aria-label="Minimize">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2">
+            <line x1="1" y1="6" x2="11" y2="6"></line>
+          </svg>
+        </button>
+        <button type="button" class="deja-win-btn deja-win-max" id="btn-maximize" title="Maximize" aria-label="Maximize">
+          <svg class="win-icon-max" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15">
+            <rect x="1.6" y="1.6" width="8.8" height="8.8" rx="1"></rect>
+          </svg>
+          <svg class="win-icon-restore" width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.15">
+            <rect x="1.5" y="3.2" width="7.2" height="7.2" rx="0.8"></rect>
+            <path d="M3.5 3.2V2.1a.6.6 0 0 1 .6-.6h5.8a.6.6 0 0 1 .6.6v5.8a.6.6 0 0 1-.6.6H8.7"></path>
+          </svg>
+        </button>
+        <button type="button" class="deja-win-btn deja-win-close" id="btn-close" title="Close" aria-label="Close">
+          <svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round">
+            <line x1="2" y1="2" x2="10" y2="10"></line>
+            <line x1="10" y1="2" x2="2" y2="10"></line>
+          </svg>
+        </button>
       </div>
     </div>
   </header>
 
-  <!-- App Layout -->
+  <!-- Main Desktop Application Shell -->
   <div class="app-container">
-    <!-- Left Translucent Sidebar -->
-    <aside class="apple-sidebar">
+    <!-- Left Expressive Collapsible Sidebar / Navigation Rail -->
+    <aside class="apple-sidebar" id="deja-sidebar" aria-label="Primary navigation">
       <div class="sidebar-logo">
-        <img src="../../assets/logo.png" alt="Deja Logo" class="brand-icon" onerror="this.src='../../assets/icon.png'">
+        <div class="brand-icon-wrap">
+          <img src="../../assets/logo.png" alt="Deja Logo" class="brand-icon" onerror="this.src='../../assets/icon.png'">
+        </div>
         <div class="brand-text">
           <span class="brand-name">Deja</span>
-          <span class="brand-tag">Music</span>
+          <span class="brand-tag">Desktop</span>
         </div>
       </div>
 
       <div class="sidebar-scrollable">
         <div class="sidebar-group">
           <span class="sidebar-heading">Menu</span>
-          <button class="sidebar-link active" data-page="home" id="sidebar-link-home">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
-              <polyline points="9 22 9 12 15 12 15 22"></polyline>
+          <button type="button" class="sidebar-link active" data-page="home" id="sidebar-link-home" title="Home">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+              <polyline points="9 22 9 13 15 13 15 22"></polyline>
             </svg>
-            <span>Home</span>
+            <span class="sidebar-link-label">Home</span>
           </button>
-          <button class="sidebar-link" data-page="explore" id="sidebar-link-explore">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
+          <button type="button" class="sidebar-link" data-page="explore" id="sidebar-link-explore" title="Explore">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"></circle>
               <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
             </svg>
-            <span>Explore</span>
+            <span class="sidebar-link-label">Explore</span>
           </button>
-          <button class="sidebar-link" data-page="library" id="sidebar-link-library">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="sidebar-link" data-page="search" id="sidebar-link-search" title="Search (Ctrl+K)">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7.5"></circle>
+              <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
+            </svg>
+            <span class="sidebar-link-label">Search</span>
+          </button>
+          <button type="button" class="sidebar-link" data-page="library" id="sidebar-link-library" title="Library">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="m16 6 4 14"></path>
               <path d="M12 6v14"></path>
               <path d="M8 8v12"></path>
               <path d="M4 4v16"></path>
             </svg>
-            <span>Library</span>
+            <span class="sidebar-link-label">Library</span>
           </button>
-          <button class="sidebar-link" data-page="replay" id="sidebar-link-replay">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10"></line>
-              <line x1="12" y1="20" x2="12" y2="4"></line>
-              <line x1="6" y1="20" x2="6" y2="14"></line>
+          <button type="button" class="sidebar-link" data-page="replay" id="sidebar-link-replay" title="Replay &amp; Listening Clock">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9"></circle>
+              <polyline points="12 7 12 12 15.5 14"></polyline>
             </svg>
-            <span>Replay</span>
+            <span class="sidebar-link-label">Replay &amp; Clock</span>
           </button>
-          <button class="sidebar-link peak-sidebar-link" id="sidebar-link-peak" data-action="open-peak-recap" title="That's peak · 2026">
+          <button type="button" class="sidebar-link peak-sidebar-link" id="sidebar-link-peak" data-action="open-peak-recap" title="That's peak · 2026">
             <span class="peak-sidebar-link-left">
               <span class="peak-sidebar-dot" aria-hidden="true"></span>
-              <span>That's peak</span>
+              <span class="sidebar-link-label">That's peak</span>
             </span>
             <span class="peak-sidebar-year-pill">2026</span>
           </button>
-          <button class="sidebar-link" data-page="settings" id="sidebar-link-settings">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="sidebar-link" data-page="spot" id="sidebar-link-spot" title="Deja Spot — Listen Together">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M22 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            <span class="sidebar-link-label">Deja Spot</span>
+            <span class="m3-sidebar-live-dot" id="sidebar-spot-dot" aria-hidden="true"></span>
+          </button>
+          <button type="button" class="sidebar-link" data-page="settings" id="sidebar-link-settings" title="Settings">
+            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="3"></circle>
               <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
             </svg>
-            <span>Settings</span>
+            <span class="sidebar-link-label">Settings</span>
           </button>
-          <button class="sidebar-link" data-page="listen-now" style="display:none;" tabindex="-1" aria-hidden="true"></button>
-          <button class="sidebar-link" data-page="browse" style="display:none;" tabindex="-1" aria-hidden="true"></button>
-          <button class="sidebar-link" data-page="radio" style="display:none;" tabindex="-1" aria-hidden="true"></button>
+          <!-- Hidden legacy route aliases -->
+          <button type="button" class="sidebar-link" data-page="listen-now" style="display:none;" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="sidebar-link" data-page="browse" style="display:none;" tabindex="-1" aria-hidden="true"></button>
+          <button type="button" class="sidebar-link" data-page="radio" style="display:none;" tabindex="-1" aria-hidden="true"></button>
         </div>
 
         <div class="sidebar-group">
           <span class="sidebar-heading">Library</span>
-          <button class="sidebar-link" data-page="recently-added">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polyline points="12 6 12 12 16 14"></polyline>
+          <button type="button" class="sidebar-link" data-page="recently-added" title="Recently Added">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <polyline points="12 6.5 12 12 15.5 14"></polyline>
             </svg>
-            <span>Recently Added</span>
+            <span class="sidebar-link-label">Recently Added</span>
           </button>
-          <button class="sidebar-link" data-page="artists">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-              <circle cx="12" cy="7" r="4"></circle>
-            </svg>
-            <span>Artists</span>
-          </button>
-          <button class="sidebar-link" data-page="albums">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <circle cx="12" cy="12" r="3"></circle>
-            </svg>
-            <span>Albums</span>
-          </button>
-          <button class="sidebar-link" data-page="songs">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="sidebar-link" data-page="songs" title="Songs">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M9 18V5l12-2v13"></path>
               <circle cx="6" cy="18" r="3"></circle>
               <circle cx="18" cy="16" r="3"></circle>
             </svg>
-            <span>Songs</span>
+            <span class="sidebar-link-label">Songs</span>
           </button>
-          <button class="sidebar-link" data-page="playlists">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="sidebar-link" data-page="albums" title="Albums">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9.5"></circle>
+              <circle cx="12" cy="12" r="3"></circle>
+            </svg>
+            <span class="sidebar-link-label">Albums</span>
+          </button>
+          <button type="button" class="sidebar-link" data-page="artists" title="Artists">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
+              <circle cx="12" cy="7" r="4"></circle>
+            </svg>
+            <span class="sidebar-link-label">Artists</span>
+          </button>
+          <button type="button" class="sidebar-link" data-page="playlists" title="Playlists">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <line x1="8" y1="6" x2="21" y2="6"></line>
               <line x1="8" y1="12" x2="21" y2="12"></line>
               <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -230,103 +301,133 @@
               <line x1="3" y1="12" x2="3.01" y2="12"></line>
               <line x1="3" y1="18" x2="3.01" y2="18"></line>
             </svg>
-            <span>Playlists</span>
+            <span class="sidebar-link-label">Playlists</span>
           </button>
-          <button class="sidebar-link" data-page="history">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <polyline points="12 6 12 12 16 14"></polyline>
+          <button type="button" class="sidebar-link" data-page="local-music" id="sidebar-link-local" title="Local Music">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path>
             </svg>
-            <span>History</span>
+            <span class="sidebar-link-label">Local Music</span>
           </button>
-          <button class="sidebar-link" data-page="downloads" id="sidebar-link-downloads">
-            <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="sidebar-link" data-page="downloads" id="sidebar-link-downloads" title="Downloads">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
               <polyline points="7 10 12 15 17 10"></polyline>
               <line x1="12" y1="15" x2="12" y2="3"></line>
             </svg>
-            <span>Downloads</span>
+            <span class="sidebar-link-label">Downloads</span>
+          </button>
+          <button type="button" class="sidebar-link" data-page="history" title="History">
+            <svg class="sidebar-icon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path>
+              <path d="M3 3v5h5"></path>
+              <path d="M12 7v5l3 2"></path>
+            </svg>
+            <span class="sidebar-link-label">History</span>
           </button>
         </div>
 
         <div class="sidebar-group" id="sidebar-my-playlists-group">
           <div class="sidebar-heading-row">
             <span class="sidebar-heading">My Playlists</span>
-            <button class="sidebar-add-playlist-btn" id="btn-sidebar-new-playlist" title="New Playlist">+</button>
+            <button type="button" class="sidebar-add-playlist-btn" id="btn-sidebar-new-playlist" title="Create New Playlist" aria-label="Create New Playlist">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round">
+                <line x1="12" y1="5" x2="12" y2="19"></line>
+                <line x1="5" y1="12" x2="19" y2="12"></line>
+              </svg>
+            </button>
           </div>
-          <button class="sidebar-link" data-playlist="favorites">Liked Songs</button>
+          <button type="button" class="sidebar-link sidebar-smart-link" data-playlist="favorites" title="Liked Songs">
+            <span class="m3-playlist-dot m3-playlist-dot--rose" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path></svg>
+            </span>
+            <span class="sidebar-link-label">Liked Songs</span>
+          </button>
+          <button type="button" class="sidebar-link sidebar-smart-link" data-playlist="smart-top-rated" title="Top Rated">
+            <span class="m3-playlist-dot m3-playlist-dot--amber" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
+            </span>
+            <span class="sidebar-link-label">Top Rated</span>
+          </button>
+          <button type="button" class="sidebar-link sidebar-smart-link" data-playlist="smart-most-played" title="Most Played">
+            <span class="m3-playlist-dot m3-playlist-dot--lime" aria-hidden="true">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="13" width="4" height="8" rx="1"></rect><rect x="10" y="5" width="4" height="16" rx="1"></rect><rect x="17" y="9" width="4" height="12" rx="1"></rect></svg>
+            </span>
+            <span class="sidebar-link-label">Most Played</span>
+          </button>
           <div id="sidebar-custom-playlists-container"></div>
           <div id="sidebar-playlists" class="sidebar-yt-playlists-container"></div>
           <div id="sidebar-yt-playlists-container" style="display:none;"></div>
         </div>
       </div>
+
       <div class="sidebar-account-footer">
-        <div class="sidebar-account-btn" id="sidebar-account-btn" title="Google Account / YouTube Music">
+        <div class="sidebar-account-btn" id="sidebar-account-btn" role="button" tabindex="0" title="YouTube Music Account">
           <span class="profile-avatar sidebar-avatar" id="sidebar-avatar-text">G</span>
-          <img class="profile-avatar-img sidebar-avatar-img" id="sidebar-avatar-img" style="display:none; width: 26px; height: 26px; border-radius: 50%; object-fit: cover;" alt="Avatar" />
+          <img class="profile-avatar-img sidebar-avatar-img" id="sidebar-avatar-img" style="display:none;" alt="Account avatar" />
           <div class="sidebar-account-info">
             <span class="sidebar-account-name" id="sidebar-account-name">Sign In</span>
             <span class="sidebar-account-sub" id="sidebar-account-sub">YouTube Music</span>
           </div>
         </div>
+        <button type="button" class="m3-shortcuts-footer-btn" id="btn-open-shortcuts" title="Keyboard Shortcuts (?)" aria-label="Keyboard Shortcuts">
+          <span aria-hidden="true">?</span>
+        </button>
       </div>
     </aside>
 
-    <!-- Main Content Area -->
+    <!-- Scrollable Main Content Screen -->
     <main class="main-content" id="main-content-scroll">
-      <!-- BitChord Listen Now Header & Sign-In Prompt (HomeScreen.kt) -->
-      <div class="bitchord-home-header" style="padding: 10px 0 16px 0;">
-        <h1 class="bc-display-heading">Listen Now</h1>
-        
-        <div class="bitchord-signin-banner" id="home-signin-banner" style="background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;">
-          <div style="display: flex; align-items: center; gap: 14px;">
-            <div style="width: 38px; height: 38px; border-radius: 50%; background: #FA2D48; display: flex; align-items: center; justify-content: center; color: #fff; flex-shrink: 0;">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/></svg>
+      <div class="bitchord-home-header">
+        <h1 class="bc-display-heading m3-page-title">Home</h1>
+
+        <div class="bitchord-signin-banner" id="home-signin-banner">
+          <div class="m3-signin-banner-left">
+            <div class="m3-signin-banner-icon" aria-hidden="true">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
+                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/>
+              </svg>
             </div>
             <div>
-              <h3 style="margin: 0 0 2px 0; font-size: 15px; font-weight: 700; color: var(--text-main);">Sign in to YouTube Music</h3>
-              <p style="margin: 0; font-size: 13px; color: var(--text-secondary);">Get personalized recommendations, your playlists, and listening history.</p>
+              <h3>Sign in to YouTube Music</h3>
+              <p>Sync your personalized mixes, saved playlists, liked songs, and listening history.</p>
             </div>
           </div>
-          <button class="btn-apple-primary" id="btn-banner-signin" style="padding: 8px 18px; font-weight: 600; white-space: nowrap;">Sign In</button>
+          <button type="button" class="btn-apple-primary" id="btn-banner-signin">Sign In</button>
         </div>
       </div>
 
-      <!-- Music Shelves (Cards Grid) -->
+      <!-- Initial Shelves (Hydrated dynamically by preview.js) -->
       <section class="shelf-section">
         <div class="shelf-header">
-          <h2 class="shelf-title">Featured Albums & Mixes</h2>
+          <h2 class="shelf-title">Featured Albums &amp; Mixes</h2>
           <span class="shelf-action">See All</span>
         </div>
-        <div class="card-grid" id="featured-grid">
-          <!-- Dynamically populated cards -->
-        </div>
+        <div class="card-grid" id="featured-grid"></div>
       </section>
 
       <section class="shelf-section">
         <div class="shelf-header">
-          <h2 class="shelf-title">Top Charts & New Releases</h2>
+          <h2 class="shelf-title">Top Charts &amp; New Releases</h2>
           <span class="shelf-action">Explore</span>
         </div>
-        <div class="card-grid" id="new-releases-grid">
-          <!-- Dynamically populated cards -->
-        </div>
+        <div class="card-grid" id="new-releases-grid"></div>
       </section>
     </main>
   </div>
 
-  <!-- BitChord BottomFadeScrim (FloatingBottomBar.kt) -->
+  <!-- Compact Split-Screen Bottom Fade Scrim -->
   <div class="bc-bottom-fade-scrim" id="bc-bottom-fade-scrim"></div>
 
-  <!-- BitChord Floating Pill MiniPlayer (MiniPlayer.kt) -->
-  <footer class="apple-player-bar bc-floating-miniplayer" id="apple-player-bar">
-    <!-- Left Track Information -->
+  <!-- Floating Full-Width Desktop Player Dock (also becomes compact Mini-Player in body.deja-mini-mode) -->
+  <footer class="apple-player-bar bc-floating-miniplayer" id="apple-player-bar" aria-label="Audio player">
+    <!-- Left Zone: Artwork, Track Metadata & Quick Track Actions -->
     <div class="player-left">
-      <div class="artwork-wrapper" id="player-artwork-wrapper" title="Click to expand Now Playing">
-        <img src="" alt="Album Artwork" id="player-artwork" class="player-artwork player-art-img">
+      <div class="artwork-wrapper" id="player-artwork-wrapper" title="Expand Now Playing (F)">
+        <img src="" alt="Album artwork" id="player-artwork" class="player-artwork player-art-img">
         <video id="mini-canvas-video" class="mini-canvas-video" muted loop playsinline></video>
-        <div class="artwork-overlay">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <div class="artwork-overlay" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="15 3 21 3 21 9"></polyline>
             <polyline points="9 21 3 21 3 15"></polyline>
             <line x1="21" y1="3" x2="14" y2="10"></line>
@@ -334,48 +435,44 @@
           </svg>
         </div>
       </div>
-      <div class="player-meta" id="player-meta-info" title="Click to expand Now Playing">
+
+      <div class="player-meta" id="player-meta-info" title="Expand Now Playing (F)">
         <div class="title-row">
-          <span class="track-title" id="player-track-title">Cruel Summer</span>
+          <span class="track-title" id="player-track-title">Nothing playing</span>
           <span class="bc-explicit-badge" id="player-explicit-badge" style="display:none;">E</span>
-          <span class="track-ad-badge" id="player-ad-pill" style="display: none;">ADVERTISEMENT</span>
+          <span class="track-ad-badge" id="player-ad-pill" style="display: none;">AD</span>
         </div>
-        <span class="track-artist" id="player-track-artist">Taylor Swift • Lover</span>
+        <span class="track-artist" id="player-track-artist">Choose a track to start listening</span>
       </div>
-      <button class="player-heart-btn" id="btn-favorite" title="Love Song">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
-        </svg>
-      </button>
-      <button class="player-icon-btn btn-expand-player" id="btn-expand-player" title="Expand Now Playing">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <polyline points="15 3 21 3 21 9"></polyline>
-          <polyline points="9 21 3 21 3 15"></polyline>
-          <line x1="21" y1="3" x2="14" y2="10"></line>
-          <line x1="3" y1="21" x2="10" y2="14"></line>
-        </svg>
-      </button>
-      <button class="deja-video-switch-pill" id="btn-switch-video" title="Watch Official Music Video">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <polygon points="23 7 16 12 23 17 23 7"></polygon>
-          <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
-        </svg>
-        <span>Video</span>
-      </button>
-      <button class="player-icon-btn" id="btn-download-track" title="Download Song (Music/Deja)">
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-          <polyline points="7 10 12 15 17 10"></polyline>
-          <line x1="12" y1="15" x2="12" y2="3"></line>
-        </svg>
-      </button>
+
+      <div class="player-left-actions">
+        <button type="button" class="player-heart-btn" id="btn-favorite" title="Like Song" aria-label="Like Song">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
+          </svg>
+        </button>
+        <button type="button" class="player-icon-btn" id="btn-download-track" title="Download for Offline" aria-label="Download Song">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="7 10 12 15 17 10"></polyline>
+            <line x1="12" y1="15" x2="12" y2="3"></line>
+          </svg>
+        </button>
+        <button type="button" class="deja-video-switch-pill" id="btn-switch-video" title="Switch between Audio and Video" aria-label="Switch to Video">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polygon points="23 7 16 12 23 17 23 7"></polygon>
+            <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
+          </svg>
+          <span>Video</span>
+        </button>
+      </div>
     </div>
 
-    <!-- Center Transport Controls & Progress Slider -->
+    <!-- Center Zone: Transport Controls (Rotating Scalloped Play Button) & Wavy Seek Bar -->
     <div class="player-center">
       <div class="transport-controls">
-        <button class="control-btn" id="btn-shuffle" title="Shuffle">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="control-btn m3-squircle-ctl" id="btn-shuffle" title="Shuffle (S)" aria-label="Shuffle">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="16 3 21 3 21 8"></polyline>
             <line x1="4" y1="20" x2="21" y2="3"></line>
             <polyline points="21 16 21 21 16 21"></polyline>
@@ -383,25 +480,28 @@
             <line x1="4" y1="4" x2="9" y2="9"></line>
           </svg>
         </button>
-        <button class="control-btn" id="btn-prev" title="Previous (Ctrl+Left)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <button type="button" class="control-btn m3-skip-ctl" id="btn-prev" title="Previous (Ctrl+Left)" aria-label="Previous Track">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
             <polygon points="19 20 9 12 19 4 19 20"></polygon>
-            <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2"></line>
+            <rect x="4.5" y="4.5" width="2.4" height="15" rx="1.2"></rect>
           </svg>
         </button>
-        <button class="play-circle-btn" id="btn-play-pause" title="Play / Pause (Space)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" id="play-pause-icon">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
+        <button type="button" class="play-circle-btn m3-cookie-play-btn" id="btn-play-pause" title="Play / Pause (Space)" aria-label="Play or Pause">
+          <svg class="m3-cookie-bg" viewBox="0 0 100 100" aria-hidden="true">
+            <path fill="currentColor" d="M 50 1.7 C 55.62 1.7 59.47 10.13 63.92 11.75 C 68.37 13.37 76.74 9.39 81.05 13 C 85.35 16.61 82.88 25.55 85.25 29.65 C 87.62 33.75 96.59 36.08 97.57 41.61 C 98.54 47.15 90.9 52.4 90.08 57.07 C 89.26 61.73 94.64 69.28 91.83 74.15 C 89.02 79.02 79.79 78.13 76.16 81.18 C 72.53 84.22 71.8 93.47 66.52 95.39 C 61.24 97.31 54.74 90.7 50 90.7 C 45.26 90.7 38.76 97.31 33.48 95.39 C 28.2 93.47 27.47 84.22 23.84 81.18 C 20.21 78.13 10.98 79.02 8.17 74.15 C 5.36 69.28 10.74 61.73 9.92 57.07 C 9.1 52.4 1.46 47.15 2.43 41.61 C 3.41 36.08 12.38 33.75 14.75 29.65 C 17.12 25.55 14.65 16.61 18.95 13 C 23.26 9.39 31.63 13.37 36.08 11.75 C 40.53 10.13 44.38 1.7 50 1.7 Z"/>
+          </svg>
+          <svg class="m3-play-glyph" width="17" height="17" viewBox="0 0 24 24" fill="currentColor" id="play-pause-icon" aria-hidden="true">
+            <polygon points="6 4 20 12 6 20 6 4"></polygon>
           </svg>
         </button>
-        <button class="control-btn" id="btn-next" title="Next (Ctrl+Right)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+        <button type="button" class="control-btn m3-skip-ctl" id="btn-next" title="Next (Ctrl+Right)" aria-label="Next Track">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor">
             <polygon points="5 4 15 12 5 20 5 4"></polygon>
-            <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2"></line>
+            <rect x="17.1" y="4.5" width="2.4" height="15" rx="1.2"></rect>
           </svg>
         </button>
-        <button class="control-btn" id="btn-repeat" title="Repeat">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="control-btn m3-squircle-ctl" id="btn-repeat" title="Repeat (R)" aria-label="Repeat">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="17 1 21 5 17 9"></polyline>
             <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
             <polyline points="7 23 3 19 7 15"></polyline>
@@ -412,31 +512,42 @@
 
       <div class="progress-bar-container">
         <span class="time-stamp" id="time-current">0:00</span>
-        <div class="scrubber-track" id="scrubber-track">
+        <div class="scrubber-track m3-wavy-scrubber" id="scrubber-track" role="slider" aria-label="Seek track position">
           <div class="scrubber-buffered" id="scrubber-buffered"></div>
-          <div class="scrubber-fill" id="scrubber-fill"></div>
+          <div class="scrubber-fill" id="scrubber-fill">
+            <svg class="m3-wave-track" width="100%" height="14" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <pattern id="m3-wave-pat" width="22" height="14" patternUnits="userSpaceOnUse">
+                  <path d="M 0 7 Q 5.5 2 11 7 T 22 7" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/>
+                </pattern>
+              </defs>
+              <rect class="m3-wave-rect" x="0" y="0" width="100%" height="14" fill="url(#m3-wave-pat)"/>
+            </svg>
+          </div>
           <div class="scrubber-knob" id="scrubber-knob"></div>
         </div>
-        <span class="time-stamp" id="time-total">3:45</span>
+        <span class="time-stamp" id="time-total">0:00</span>
       </div>
     </div>
 
-    <!-- Right Controls: Pipeline, Sleep Timer, EQ, Lyrics, Queue, Volume -->
+    <!-- Right Zone: Quality Pill, Speed, Timer, EQ, Lyrics, Queue, Volume, Expand -->
     <div class="player-right">
-      <div class="deja-audio-pipeline-badge" id="btn-audio-pipeline" title="Audio Pipeline &amp; Stats for Nerds">
+      <div class="deja-audio-pipeline-badge" id="btn-audio-pipeline" role="button" tabindex="0" title="Audio Pipeline &amp; Stats for Nerds">
         <span class="badge-dot"></span>
         <span>160k Opus</span>
       </div>
 
-      <button class="deja-sleep-timer-btn" id="btn-sleep-timer" title="Sleep Timer">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="10"></circle>
-          <polyline points="12 6 12 12 16 14"></polyline>
+      <button type="button" class="m3-speed-pill" id="btn-playback-speed" title="Playback Speed" aria-label="Playback Speed">1.0&times;</button>
+
+      <button type="button" class="deja-sleep-timer-btn" id="btn-sleep-timer" title="Sleep Timer" aria-label="Sleep Timer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9.5"></circle>
+          <polyline points="12 6.5 12 12 15.5 14"></polyline>
         </svg>
       </button>
 
-      <button class="deja-eq-btn" id="btn-equalizer" title="Equalizer Presets">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="deja-eq-btn" id="btn-equalizer" title="Equalizer &amp; Audio Dynamics" aria-label="Equalizer">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="4" y1="21" x2="4" y2="14"></line>
           <line x1="4" y1="10" x2="4" y2="3"></line>
           <line x1="12" y1="21" x2="12" y2="12"></line>
@@ -449,16 +560,16 @@
         </svg>
       </button>
 
-      <button class="player-icon-btn" id="btn-lyrics-panel" title="Time-Synced Lyrics">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="player-icon-btn" id="btn-lyrics-panel" title="Synced Lyrics (L)" aria-label="Toggle Synced Lyrics">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
           <path d="M8 9h8"></path>
           <path d="M8 13h6"></path>
         </svg>
       </button>
 
-      <button class="player-icon-btn" id="btn-queue-panel" title="Up Next">
-        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="player-icon-btn" id="btn-queue-panel" title="Up Next Queue (Q)" aria-label="Toggle Up Next Queue">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
           <line x1="8" y1="6" x2="21" y2="6"></line>
           <line x1="8" y1="12" x2="21" y2="12"></line>
           <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -469,40 +580,62 @@
       </button>
 
       <div class="volume-container">
-        <button class="vol-icon-btn" id="btn-mute">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button type="button" class="vol-icon-btn" id="btn-mute" title="Mute / Unmute (M)" aria-label="Mute or Unmute">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
             <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
             <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
           </svg>
         </button>
-        <div class="volume-slider-track" id="volume-track">
+        <div class="volume-slider-track" id="volume-track" role="slider" aria-label="Volume">
           <div class="volume-slider-fill" id="volume-fill"></div>
         </div>
       </div>
+
+      <button type="button" class="player-icon-btn btn-expand-player" id="btn-expand-player" title="Fullscreen Now Playing (F)" aria-label="Expand Now Playing">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="18 15 12 9 6 15"></polyline>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Compact Mini-Player Overlay Controls (Visible ONLY inside body.deja-mini-mode) -->
+    <div class="deja-mini-window-actions">
+      <button type="button" class="deja-mini-ctl-btn" id="btn-mini-restore" title="Restore Full Window (Alt+M)" aria-label="Restore Full Window">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+      <button type="button" class="deja-mini-ctl-btn deja-mini-close-btn" id="btn-mini-close" title="Close" aria-label="Close Window">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round">
+          <line x1="18" y1="6" x2="6" y2="18"></line>
+          <line x1="6" y1="6" x2="18" y2="18"></line>
+        </svg>
+      </button>
     </div>
   </footer>
 
-  <!-- BitChord 4-Tab Floating Glass Navigation Bar (FloatingBottomBar.kt / GlassNavBar.kt) -->
+  <!-- Split-Screen / Narrow Window Floating 4-Tab Pill Bar -->
   <nav class="bc-floating-nav-bar" id="bc-floating-nav-bar" aria-label="Deja Navigation">
     <button type="button" class="bc-nav-tab active" data-bc-tab="home" id="bc-tab-home">
-      <svg class="bc-nav-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="bc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m3 9.5 9-7 9 7V20a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
         <polyline points="9 22 9 13 15 13 15 22"></polyline>
       </svg>
       <span class="bc-nav-label">Home</span>
     </button>
     <button type="button" class="bc-nav-tab" data-bc-tab="explore" id="bc-tab-explore">
-      <svg class="bc-nav-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-        <rect x="3" y="3" width="7.5" height="7.5" rx="2"></rect>
-        <rect x="13.5" y="3" width="7.5" height="7.5" rx="2"></rect>
-        <rect x="3" y="13.5" width="7.5" height="7.5" rx="2"></rect>
-        <rect x="13.5" y="13.5" width="7.5" height="7.5" rx="2"></rect>
+      <svg class="bc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="12" cy="12" r="9.5"></circle>
+        <polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
       </svg>
       <span class="bc-nav-label">Explore</span>
     </button>
     <button type="button" class="bc-nav-tab" data-bc-tab="library" id="bc-tab-library">
-      <svg class="bc-nav-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="bc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
         <path d="m16 6 4 14"></path>
         <path d="M12 6v14"></path>
         <path d="M8 8v12"></path>
@@ -511,7 +644,7 @@
       <span class="bc-nav-label">Library</span>
     </button>
     <button type="button" class="bc-nav-tab" data-bc-tab="search" id="bc-tab-search">
-      <svg class="bc-nav-icon" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+      <svg class="bc-nav-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
         <circle cx="11" cy="11" r="7.5"></circle>
         <line x1="20" y1="20" x2="16.35" y2="16.35"></line>
       </svg>
@@ -519,9 +652,9 @@
     </button>
   </nav>
 
-  <!-- BitChord 2-Column Landscape Now Playing Screen (LandscapePlayer.kt + NowPlayingScreen.kt) -->
-  <div class="deja-expanded-player-view bc-landscape-player" id="expanded-player-view">
-    <!-- Animated 4-Color Mesh Gradient Backdrop (BitChord ArtworkMeshBackground) -->
+  <!-- Fullscreen Immersive 2-Column Now Playing Stage -->
+  <div class="deja-expanded-player-view bc-landscape-player" id="expanded-player-view" role="dialog" aria-label="Now Playing">
+    <!-- Dynamic Cover-Derived Twilight Backdrop + Soft Mesh Blobs -->
     <div class="deja-player-ambient-aura" id="preview-ambient-aura">
       <div class="deja-ambient-art-blur" id="preview-ambient-art-blur"></div>
       <div class="deja-ambient-mesh-overlay" id="preview-ambient-mesh-overlay"></div>
@@ -534,58 +667,60 @@
       <div class="deja-mesh-dark-scrim"></div>
     </div>
 
-    <!-- Top Grabber Pill + Header (Collapse Chevron, Song/Video Switcher, Options Menu) -->
     <div class="bc-np-top-grabber" id="bc-np-top-grabber" title="Click to minimize player"></div>
+
     <header class="expanded-player-header">
-      <button class="btn-collapse-player" id="btn-collapse-player" title="Collapse (Esc)">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="btn-collapse-player" id="btn-collapse-player" title="Collapse (Esc)" aria-label="Collapse Now Playing">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
       </button>
-      <div class="expanded-header-origin" id="exp-header-origin" title="Playing Origin">
+
+      <div class="expanded-header-origin" id="exp-header-origin" title="Playing source">
         <div class="exp-media-mode-pill" id="exp-media-mode-pill">
           <button class="exp-mode-btn active" id="exp-mode-song-btn" type="button">Song</button>
           <button class="exp-mode-btn" id="exp-mode-video-btn" type="button">
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polygon points="23 7 16 12 23 17 23 7"></polygon><rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect></svg>
             <span>Video</span>
           </button>
         </div>
-        <span class="expanded-origin-text" id="exp-playing-from" style="margin-top:4px; font-size:12px; opacity:0.75;">Playing from Listen Now</span>
+        <span class="expanded-origin-text" id="exp-playing-from">Playing from Home</span>
       </div>
+
       <div class="expanded-header-actions">
-        <button class="expanded-options-btn" id="exp-btn-options" title="More Options">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-            <circle cx="12" cy="12" r="2.2"></circle>
-            <circle cx="19" cy="12" r="2.2"></circle>
-            <circle cx="5" cy="12" r="2.2"></circle>
+        <button type="button" class="expanded-options-btn" id="exp-btn-options" title="More Options" aria-label="More Options">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor">
+            <circle cx="12" cy="12" r="2.1"></circle>
+            <circle cx="19" cy="12" r="2.1"></circle>
+            <circle cx="5" cy="12" r="2.1"></circle>
           </svg>
         </button>
         <div class="exp-options-dropdown now-playing-options-menu" id="exp-options-dropdown" style="display: none;">
-          <button class="exp-dropdown-item" id="opt-open-pipeline">
+          <button type="button" class="exp-dropdown-item" id="opt-open-pipeline">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="16" x2="12" y2="12"></line><line x1="12" y1="8" x2="12.01" y2="8"></line></svg>
             <span>Audio Pipeline &amp; Stats</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-open-eq">
+          <button type="button" class="exp-dropdown-item" id="opt-open-eq">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line></svg>
             <span>Equalizer &amp; Tone Pad</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-open-sleep">
+          <button type="button" class="exp-dropdown-item" id="opt-open-sleep">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"></circle><polyline points="12 6 12 12 16 14"></polyline></svg>
             <span>Sleep Timer</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-open-lyrics">
+          <button type="button" class="exp-dropdown-item" id="opt-open-lyrics">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path><path d="M8 9h8"></path><path d="M8 13h6"></path></svg>
             <span>View Synced Lyrics</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-open-queue">
+          <button type="button" class="exp-dropdown-item" id="opt-open-queue">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="8" y1="6" x2="21" y2="6"></line><line x1="8" y1="12" x2="21" y2="12"></line><line x1="8" y1="18" x2="21" y2="18"></line><line x1="3" y1="6" x2="3.01" y2="6"></line><line x1="3" y1="12" x2="3.01" y2="12"></line><line x1="3" y1="18" x2="3.01" y2="18"></line></svg>
             <span>Up Next Queue</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-download-track">
+          <button type="button" class="exp-dropdown-item" id="opt-download-track">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
             <span>Download Song</span>
           </button>
-          <button class="exp-dropdown-item" id="opt-add-to-playlist">
+          <button type="button" class="exp-dropdown-item" id="opt-add-to-playlist">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
             <span>Add to Playlist</span>
           </button>
@@ -593,47 +728,47 @@
       </div>
     </header>
 
-    <!-- 2-Column LandscapePlayer Body (LandscapePlayer.kt) -->
+    <!-- 2-Column Widescreen Body -->
     <div class="expanded-player-content bc-landscape-grid">
-      <!-- Left Column: Square Album Sleeve + SleeveNerdStats + Bottom Action Capsule Row -->
+      <!-- Left Column: Cover Art Sleeve + Bottom Action Capsule -->
       <div class="bc-np-left-column">
         <div class="expanded-artwork-container now-playing-art-wrap" id="now-playing-art-wrap" data-legacy-id="expanded-artwork-container">
-          <img src="" alt="Album Artwork" id="expanded-artwork-img" class="expanded-artwork-img now-playing-art">
+          <img src="" alt="Album artwork" id="expanded-artwork-img" class="expanded-artwork-img now-playing-art">
           <video id="expanded-canvas-video" class="artwork-canvas-video" muted loop playsinline></video>
-          <span class="artwork-canvas-badge" id="expanded-canvas-badge" style="display: none;">Apple Motion</span>
-          <span class="artwork-automix-badge" id="player-automix-badge" style="display: none;">Automix Smart Fade</span>
+          <span class="artwork-canvas-badge" id="expanded-canvas-badge" style="display: none;">Animated Art</span>
+          <span class="artwork-automix-badge" id="player-automix-badge" style="display: none;">Automix Fade</span>
 
-          <!-- BitChord SleeveNerdStats (Overlaid at foot of sleeve — LandscapePlayer.kt lines 253-261) -->
+          <!-- Sleeve Audio Stats Overlay -->
           <div class="bc-sleeve-nerd-stats" id="bc-sleeve-nerd-stats" style="display: none;">
-            <div class="bc-sleeve-stats-line1" id="bc-sleeve-stats-line1">Opus · 160 kbps · 48.0 kHz · Stereo</div>
-            <div class="bc-sleeve-stats-line2" id="bc-sleeve-stats-line2">Automix · Crossfade Ready · Direct Stream</div>
+            <div class="bc-sleeve-stats-line1" id="bc-sleeve-stats-line1">Opus &middot; 160 kbps &middot; 48.0 kHz &middot; Stereo</div>
+            <div class="bc-sleeve-stats-line2" id="bc-sleeve-stats-line2">Automix &middot; Crossfade Ready &middot; Direct Stream</div>
           </div>
 
           <div class="player-nerd-stats-overlay" id="player-nerd-stats-overlay" style="display: none;">
             <div class="nerd-stats-header">
               <span class="nerd-stats-dot"></span>
-              <span>DEJA NERD STATS</span>
+              <span>DEJA AUDIO STATS</span>
             </div>
             <div class="nerd-stats-grid" id="player-nerd-stats-body">
               <div><span>Codec:</span> <strong id="nerd-stat-codec">Opus 251 (WebM)</strong></div>
               <div><span>Bitrate:</span> <strong id="nerd-stat-bitrate">160 kbps</strong></div>
               <div><span>Sample Rate:</span> <strong id="nerd-stat-srate">48.0 kHz</strong></div>
               <div><span>PCM Mode:</span> <strong id="nerd-stat-pcm">Auto (Float32)</strong></div>
-              <div><span>DSP Chain:</span> <strong id="nerd-stat-dsp">Loudness Norm • EQ Flat</strong></div>
+              <div><span>DSP Chain:</span> <strong id="nerd-stat-dsp">Loudness Norm &bull; EQ Flat</strong></div>
               <div><span>Output Sink:</span> <strong id="nerd-stat-dac">System Default</strong></div>
             </div>
           </div>
         </div>
 
-        <!-- Chromeless Video Preview Stage (No YouTube IFrame) -->
+        <!-- Chromeless Video Preview Stage -->
         <div class="expanded-video-container" id="expanded-video-container" style="display: none;">
           <video id="expanded-video-el" class="expanded-video-el" muted loop playsinline></video>
         </div>
 
-        <!-- BitChord Left-Column Bottom Action Row (Lyrics | Output/Listen Together/Shuffle/Repeat/AutoPlay ∞ | Queue) -->
+        <!-- Bottom Action Row (Lyrics | Output / Deja Spot / Shuffle / Repeat / AutoPlay | Queue) -->
         <div class="bc-np-sleeve-action-row">
-          <button type="button" class="bc-np-circle-pill-btn" id="bc-np-btn-lyrics-left" title="Toggle Synced Lyrics">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="bc-np-circle-pill-btn" id="bc-np-btn-lyrics-left" title="Toggle Synced Lyrics (L)" aria-label="Toggle Synced Lyrics">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
               <path d="M8 9h8"></path>
               <path d="M8 13h6"></path>
@@ -641,25 +776,25 @@
           </button>
 
           <div class="bc-np-center-capsule">
-            <button type="button" class="bc-np-capsule-segment" id="bc-np-btn-output" title="Audio Output &amp; Pipeline">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="bc-np-capsule-segment" id="bc-np-btn-output" title="Audio Output &amp; Pipeline" aria-label="Audio Output and Pipeline">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
                 <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
               </svg>
             </button>
             <div class="bc-np-capsule-divider"></div>
-            <button type="button" class="bc-np-capsule-segment" id="bc-np-btn-party" title="Listen Together">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <button type="button" class="bc-np-capsule-segment" id="bc-np-btn-party" title="Deja Spot — Listen Together" aria-label="Deja Spot Listen Together">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
                 <circle cx="9" cy="7" r="4"></circle>
                 <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
                 <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
               </svg>
-              <span id="bc-np-party-label" style="display:none;">Listen Together</span>
+              <span id="bc-np-party-label" style="display:none;">Deja Spot</span>
             </button>
             <div class="bc-np-capsule-divider"></div>
-            <button type="button" class="bc-np-capsule-segment exp-shuffle-btn" id="exp-btn-shuffle" title="Shuffle">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="bc-np-capsule-segment exp-shuffle-btn" id="exp-btn-shuffle" title="Shuffle (S)" aria-label="Shuffle">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="16 3 21 3 21 8"></polyline>
                 <line x1="4" y1="20" x2="21" y2="3"></line>
                 <polyline points="21 16 21 21 16 21"></polyline>
@@ -667,21 +802,21 @@
                 <line x1="4" y1="4" x2="9" y2="9"></line>
               </svg>
             </button>
-            <button type="button" class="bc-np-capsule-segment exp-repeat-btn" id="exp-btn-repeat" title="Repeat">
-              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <button type="button" class="bc-np-capsule-segment exp-repeat-btn" id="exp-btn-repeat" title="Repeat (R)" aria-label="Repeat">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
                 <polyline points="17 1 21 5 17 9"></polyline>
                 <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
                 <polyline points="7 23 3 19 7 15"></polyline>
                 <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
               </svg>
             </button>
-            <button type="button" class="bc-np-capsule-segment active" id="bc-np-btn-autoplay" title="AutoPlay Similar Songs (∞)">
-              <span style="font-size: 16px; font-weight: 800; line-height: 1;">∞</span>
+            <button type="button" class="bc-np-capsule-segment active" id="bc-np-btn-autoplay" title="AutoPlay Similar Songs" aria-label="AutoPlay Similar Songs">
+              <span class="m3-infinity-glyph">&infin;</span>
             </button>
           </div>
 
-          <button type="button" class="bc-np-circle-pill-btn" id="bc-np-btn-queue-left" title="Toggle Up Next Queue">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <button type="button" class="bc-np-circle-pill-btn" id="bc-np-btn-queue-left" title="Toggle Up Next Queue (Q)" aria-label="Toggle Up Next Queue">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <line x1="8" y1="6" x2="21" y2="6"></line>
               <line x1="8" y1="12" x2="21" y2="12"></line>
               <line x1="8" y1="18" x2="21" y2="18"></line>
@@ -693,77 +828,80 @@
         </div>
       </div>
 
-      <!-- Right Column: Crossfading Controls / Synced Lyrics / Up Next Queue (LandscapePlayer.kt) -->
+      <!-- Right Column: Segmented Controls / Synced Lyrics / Up Next Queue -->
       <div class="bc-np-right-column">
-        <!-- Segmented Pane Switcher -->
-        <div class="bc-np-pane-switcher" id="bc-np-pane-switcher">
-          <button type="button" class="bc-np-pane-tab active" data-np-pane="main" id="bc-np-tab-main">Controls</button>
-          <button type="button" class="bc-np-pane-tab" data-np-pane="lyrics" id="bc-np-tab-lyrics">Lyrics</button>
-          <button type="button" class="bc-np-pane-tab" data-np-pane="queue" id="bc-np-tab-queue">Up Next</button>
+        <div class="bc-np-pane-switcher" id="bc-np-pane-switcher" role="tablist" aria-label="Now Playing views">
+          <button type="button" class="bc-np-pane-tab active" data-np-pane="main" id="bc-np-tab-main" role="tab" aria-selected="true">Controls</button>
+          <button type="button" class="bc-np-pane-tab" data-np-pane="lyrics" id="bc-np-tab-lyrics" role="tab" aria-selected="false">Lyrics</button>
+          <button type="button" class="bc-np-pane-tab" data-np-pane="queue" id="bc-np-tab-queue" role="tab" aria-selected="false">Up Next</button>
         </div>
 
-        <!-- Now Playing Synced Lyrics Screen (BitChord NowPlayingScreen.kt & PlayerLyrics.kt) -->
-        <div class="expanded-lyrics-container" id="expanded-lyrics-container" style="display: none;">
-          <!-- Injected synced lyric lines -->
-        </div>
+        <!-- Word-Synced Lyrics Stage -->
+        <div class="expanded-lyrics-container" id="expanded-lyrics-container" style="display: none;"></div>
 
-        <!-- BitChord Bottom Lyrics Control Strip (Romanize A/あ, Translation, Source, Karaoke [Beta], Offset) -->
+        <!-- Bottom Lyrics Control Strip -->
         <div class="bc-lyrics-bottom-toolbar" id="bc-lyrics-bottom-toolbar" style="display: none;">
-          <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-romanize-btn" title="Romanize Non-Latin Lyrics (A/あ)">A/あ</button>
+          <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-romanize-btn" title="Romanize Non-Latin Lyrics">Romanize</button>
           <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-translate-btn" title="Inline Lyric Translation">Translate: Off</button>
           <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-source-btn" title="Lyrics Providers &amp; Priority">Sources</button>
-          <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-karaoke-btn" title="Karaoke Vocal Suppression [Beta]">🎤 Karaoke</button>
+          <button type="button" class="bc-lyric-tool-pill" id="bc-lyric-karaoke-btn" title="Karaoke Vocal Reduction">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"></path>
+              <path d="M19 10v2a7 7 0 0 1-14 0v-2"></path>
+              <line x1="12" y1="19" x2="12" y2="23"></line>
+            </svg>
+            <span>Karaoke</span>
+          </button>
           <div class="bc-lyric-offset-group">
-            <button type="button" class="bc-lyric-offset-btn" id="bc-np-offset-minus" title="Advance Lyrics −0.1s">−</button>
+            <button type="button" class="bc-lyric-offset-btn" id="bc-np-offset-minus" title="Advance Lyrics &minus;0.1s">&minus;</button>
             <span class="bc-lyric-offset-val" id="bc-np-offset-val" title="Click to reset offset">0.0s</span>
             <button type="button" class="bc-lyric-offset-btn" id="bc-np-offset-plus" title="Delay Lyrics +0.1s">+</button>
           </div>
         </div>
 
-        <!-- Inline Up Next Queue Pane inside Right Column (LandscapePlayer.kt Queue View) -->
+        <!-- Inline Up Next Queue Pane -->
         <div class="bc-np-inline-queue-container" id="bc-np-inline-queue-container" style="display: none;">
           <div class="bc-np-inline-queue-header">
             <div>
-              <div style="font-size: 16px; font-weight: 700; color: #fff;">Up Next</div>
-              <div style="font-size: 12px; color: rgba(255,255,255,0.6);" id="bc-np-inline-queue-sub">AutoPlay ∞ active</div>
+              <div class="m3-inline-queue-title">Up Next</div>
+              <div class="m3-inline-queue-sub" id="bc-np-inline-queue-sub">AutoPlay active</div>
             </div>
             <button type="button" class="bc-lyric-tool-pill" id="bc-np-open-full-queue-btn">Open Drawer</button>
           </div>
           <div class="bc-np-inline-queue-list" id="bc-np-inline-queue-list"></div>
         </div>
 
-        <!-- Main Controls Pane (LandscapePlayer.kt Main View) -->
+        <!-- Main Controls Pane -->
         <div class="expanded-track-meta-section" id="bc-np-main-controls-pane">
-          <!-- Title and Artist + Like Heart & More CircleGlyphs (LandscapeCredits) -->
           <div class="expanded-meta-row">
             <div class="expanded-track-details">
-              <div style="display:flex; align-items:center; gap:8px;">
-                <h2 class="expanded-track-title" id="expanded-track-title">Cruel Summer</h2>
+              <div class="m3-exp-title-wrap">
+                <h2 class="expanded-track-title" id="expanded-track-title">Nothing playing</h2>
                 <span class="bc-explicit-badge" id="exp-explicit-badge" style="display:none;">E</span>
               </div>
-              <h4 class="expanded-track-artist" id="expanded-track-artist">Taylor Swift • Lover</h4>
+              <h4 class="expanded-track-artist" id="expanded-track-artist">Choose a track to start listening</h4>
             </div>
             <div class="expanded-meta-actions">
-              <button class="exp-circular-heart-btn" id="exp-btn-favorite" title="Like Song">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <button type="button" class="exp-circular-heart-btn" id="exp-btn-favorite" title="Like Song" aria-label="Like Song">
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z"></path>
                 </svg>
               </button>
-              <button class="exp-circular-heart-btn" id="exp-btn-more-inline" title="More Options">
+              <button type="button" class="exp-circular-heart-btn" id="exp-btn-more-inline" title="More Options" aria-label="More Options">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                   <circle cx="12" cy="12" r="2.1"></circle>
                   <circle cx="19" cy="12" r="2.1"></circle>
                   <circle cx="5" cy="12" r="2.1"></circle>
                 </svg>
               </button>
-              <button class="exp-circular-heart-btn" id="exp-btn-download" title="Download Song to Music/Deja" style="display:none;">
+              <button type="button" class="exp-circular-heart-btn" id="exp-btn-download" title="Download Song" aria-label="Download Song" style="display:none;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
                   <polyline points="7 10 12 15 17 10"></polyline>
                   <line x1="12" y1="15" x2="12" y2="3"></line>
                 </svg>
               </button>
-              <button class="exp-circular-heart-btn" id="exp-btn-video" title="Switch to Music Video" style="display:none;">
+              <button type="button" class="exp-circular-heart-btn" id="exp-btn-video" title="Switch to Music Video" aria-label="Switch to Music Video" style="display:none;">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                   <polygon points="23 7 16 12 23 17 23 7"></polygon>
                   <rect x="1" y="5" width="15" height="14" rx="2" ry="2"></rect>
@@ -772,66 +910,98 @@
             </div>
           </div>
 
-          <!-- Active Lyric Snippet Preview Line (CurrentLyricLine in PlayerLyrics.kt) -->
-          <div class="expanded-lyric-snippet-wrap exp-lyric-preview" id="exp-lyric-snippet-wrap" title="Tap for live synced lyrics">
-            <span class="exp-lyric-snippet-text" id="exp-lyric-snippet-text" data-legacy-id="exp-lyric-snippet">Tap for synced lyrics</span>
-            <svg class="exp-lyric-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <!-- Optional Inline Rating Row inside Now Playing (Populated by JS) -->
+          <div class="m3-exp-rating-row" id="exp-rating-row"></div>
+
+          <!-- Active Lyric Preview Line -->
+          <div class="expanded-lyric-snippet-wrap exp-lyric-preview" id="exp-lyric-snippet-wrap" title="Click for live synced lyrics">
+            <span class="exp-lyric-snippet-text" id="exp-lyric-snippet-text" data-legacy-id="exp-lyric-snippet">Click for synced lyrics</span>
+            <svg class="exp-lyric-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6"></polyline>
             </svg>
           </div>
 
-          <!-- Thin Apple Slider Scrubber (ThinSlider.kt) with current time, centered LosslessLabel, and remaining time -->
+          <!-- Animated Wavy Sine-Wave Scrubber + Centered Audio Format Pill -->
           <div class="expanded-scrubber-section">
-            <div class="scrubber-track thin-apple-slider" id="exp-scrubber-track">
+            <div class="scrubber-track thin-apple-slider m3-wavy-scrubber m3-wavy-scrubber--exp" id="exp-scrubber-track" role="slider" aria-label="Seek track position">
               <div class="scrubber-buffered" id="exp-scrubber-buffered"></div>
-              <div class="scrubber-fill" id="exp-scrubber-fill"></div>
+              <div class="scrubber-fill" id="exp-scrubber-fill">
+                <svg class="m3-wave-track m3-wave-track--exp" width="100%" height="18" preserveAspectRatio="none" aria-hidden="true">
+                  <defs>
+                    <pattern id="m3-wave-pat-exp" width="26" height="18" patternUnits="userSpaceOnUse">
+                      <path d="M 0 9 Q 6.5 2.5 13 9 T 26 9" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+                    </pattern>
+                  </defs>
+                  <rect class="m3-wave-rect m3-wave-rect--exp" x="0" y="0" width="100%" height="18" fill="url(#m3-wave-pat-exp)"/>
+                </svg>
+              </div>
               <div class="scrubber-knob" id="exp-scrubber-knob"></div>
             </div>
             <div class="expanded-time-row">
               <span class="expanded-time exp-time-current" id="exp-time-current">0:00</span>
-              <div class="exp-audio-pipeline-badge" id="exp-audio-pipeline-badge" title="Audio Quality &amp; Pipeline">
+              <div class="exp-audio-pipeline-badge" id="exp-audio-pipeline-badge" role="button" tabindex="0" title="Audio Quality &amp; Pipeline">
                 <span class="pipeline-status-dot"></span>
-                <svg class="bc-lossless-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <svg class="bc-lossless-icon" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M3 18v-6a9 9 0 0 1 18 0v6"></path>
                   <path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"></path>
                 </svg>
-                <span id="exp-pipeline-text">High Quality</span>
+                <span id="exp-pipeline-text">Opus &middot; 160 kbps &middot; 48 kHz</span>
               </div>
               <span class="expanded-time exp-time-remaining" id="exp-time-total">-0:00</span>
             </div>
           </div>
 
-          <!-- Center Transport Controls: Frameless white SkipPrev (38px), Play/Pause (52px), SkipNext (38px) (PlayerControls.kt TransportRow) -->
+          <!-- Expressive Transport Row: Tonal Shuffle | Prev | Rotating Cookie-9 Play (64px) | Next | Tonal Repeat -->
           <div class="expanded-transport-row">
-            <button class="exp-transport-btn" id="exp-btn-prev" title="Rewind / Previous (Ctrl+Left)">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor">
+            <button type="button" class="m3-exp-tonal-btn" id="exp-btn-shuffle-mirror" data-proxy-click="exp-btn-shuffle" title="Shuffle (S)" aria-label="Shuffle">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="16 3 21 3 21 8"></polyline>
+                <line x1="4" y1="20" x2="21" y2="3"></line>
+                <polyline points="21 16 21 21 16 21"></polyline>
+                <line x1="15" y1="15" x2="21" y2="21"></line>
+                <line x1="4" y1="4" x2="9" y2="9"></line>
+              </svg>
+            </button>
+            <button type="button" class="exp-transport-btn" id="exp-btn-prev" title="Previous (Ctrl+Left)" aria-label="Previous Track">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="19 20 9 12 19 4 19 20"></polygon>
-                <line x1="5" y1="19" x2="5" y2="5" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></line>
+                <rect x="4.5" y="4.5" width="2.6" height="15" rx="1.3"></rect>
               </svg>
             </button>
-            <button class="exp-play-circle-btn" id="exp-btn-play-pause" title="Play / Pause (Space)">
-              <svg width="52" height="52" viewBox="0 0 24 24" fill="currentColor" id="exp-play-pause-icon">
-                <polygon points="5 3 19 12 5 21 5 3"></polygon>
+            <button type="button" class="exp-play-circle-btn m3-cookie-play-btn m3-cookie-play-btn--lg" id="exp-btn-play-pause" title="Play / Pause (Space)" aria-label="Play or Pause">
+              <svg class="m3-cookie-bg" viewBox="0 0 100 100" aria-hidden="true">
+                <path fill="currentColor" d="M 50 1.7 C 55.62 1.7 59.47 10.13 63.92 11.75 C 68.37 13.37 76.74 9.39 81.05 13 C 85.35 16.61 82.88 25.55 85.25 29.65 C 87.62 33.75 96.59 36.08 97.57 41.61 C 98.54 47.15 90.9 52.4 90.08 57.07 C 89.26 61.73 94.64 69.28 91.83 74.15 C 89.02 79.02 79.79 78.13 76.16 81.18 C 72.53 84.22 71.8 93.47 66.52 95.39 C 61.24 97.31 54.74 90.7 50 90.7 C 45.26 90.7 38.76 97.31 33.48 95.39 C 28.2 93.47 27.47 84.22 23.84 81.18 C 20.21 78.13 10.98 79.02 8.17 74.15 C 5.36 69.28 10.74 61.73 9.92 57.07 C 9.1 52.4 1.46 47.15 2.43 41.61 C 3.41 36.08 12.38 33.75 14.75 29.65 C 17.12 25.55 14.65 16.61 18.95 13 C 23.26 9.39 31.63 13.37 36.08 11.75 C 40.53 10.13 44.38 1.7 50 1.7 Z"/>
+              </svg>
+              <svg class="m3-play-glyph" width="26" height="26" viewBox="0 0 24 24" fill="currentColor" id="exp-play-pause-icon" aria-hidden="true">
+                <polygon points="6 4 20 12 6 20 6 4"></polygon>
               </svg>
             </button>
-            <button class="exp-transport-btn" id="exp-btn-next" title="Fast-Forward / Next (Ctrl+Right)">
-              <svg width="38" height="38" viewBox="0 0 24 24" fill="currentColor">
+            <button type="button" class="exp-transport-btn" id="exp-btn-next" title="Next (Ctrl+Right)" aria-label="Next Track">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor">
                 <polygon points="5 4 15 12 5 20 5 4"></polygon>
-                <line x1="19" y1="5" x2="19" y2="19" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></line>
+                <rect x="16.9" y="4.5" width="2.6" height="15" rx="1.3"></rect>
+              </svg>
+            </button>
+            <button type="button" class="m3-exp-tonal-btn" id="exp-btn-repeat-mirror" data-proxy-click="exp-btn-repeat" title="Repeat (R)" aria-label="Repeat">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9"></polyline>
+                <path d="M3 11V9a4 4 0 0 1 4-4h14"></path>
+                <polyline points="7 23 3 19 7 15"></polyline>
+                <path d="M21 13v2a4 4 0 0 1-4 4H3"></path>
               </svg>
             </button>
           </div>
 
-          <!-- Bottom Row: Full-Width VolumeRow (PlayerControls.kt lines 438-474) -->
+          <!-- Full-Width Volume Row -->
           <div class="expanded-bottom-row">
             <div class="exp-volume-section">
-              <svg class="exp-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="exp-vol-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
               </svg>
-              <div class="exp-volume-track" id="exp-volume-track">
+              <div class="exp-volume-track" id="exp-volume-track" role="slider" aria-label="Volume">
                 <div class="exp-volume-fill" id="exp-volume-fill"></div>
               </div>
-              <svg class="exp-vol-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <svg class="exp-vol-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                 <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
                 <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
@@ -839,8 +1009,8 @@
             </div>
 
             <div class="exp-extra-controls" style="display:none;">
-              <button class="exp-sub-btn exp-lyrics-btn" id="exp-btn-lyrics" title="Synced Lyrics"></button>
-              <button class="exp-sub-btn exp-queue-btn" id="exp-btn-queue" title="Up Next Queue"></button>
+              <button type="button" class="exp-sub-btn exp-lyrics-btn" id="exp-btn-lyrics" title="Synced Lyrics"></button>
+              <button type="button" class="exp-sub-btn exp-queue-btn" id="exp-btn-queue" title="Up Next Queue"></button>
             </div>
           </div>
         </div>
@@ -848,63 +1018,94 @@
     </div>
   </div>
 
-  <!-- Lyrics Drawer Overlay Backdrop -->
+  <!-- Right-Side Panel Overlay Backdrop (Active on <1100px viewports) -->
   <div class="lyrics-backdrop" id="lyrics-backdrop"></div>
 
-  <!-- Apple Music Synced Lyrics Drawer -->
-  <aside class="apple-lyrics-drawer" id="apple-lyrics-drawer">
+  <!-- Docked / Slide-Over Synced Lyrics Panel -->
+  <aside class="apple-lyrics-drawer" id="apple-lyrics-drawer" aria-label="Synced Lyrics">
     <div class="lyrics-dynamic-aura" id="lyrics-aura"></div>
-    <div class="lyrics-header">
-      <div class="lyrics-meta">
-        <h3 id="lyrics-song-title">Cruel Summer</h3>
-        <p id="lyrics-artist-name">Taylor Swift</p>
+    <div class="m3-drawer-topbar">
+      <div class="m3-drawer-tabs" role="tablist" aria-label="Right panel mode">
+        <button type="button" class="m3-drawer-tab active" data-drawer-tab="lyrics" role="tab" aria-selected="true">Lyrics</button>
+        <button type="button" class="m3-drawer-tab" data-drawer-tab="queue" role="tab" aria-selected="false">Up Next</button>
       </div>
-      <div class="lyrics-sync-offset-wrap" id="drawer-lyrics-offset-wrap" title="Calibrate Lyrics Timing">
-        <span class="offset-caption">Sync:</span>
-        <div class="offset-pill-group">
-          <button class="btn-offset-nudge btn-offset-minus" id="drawer-offset-minus" title="Advance −0.1s">−</button>
-          <span class="offset-badge" id="drawer-offset-val" title="Click to reset offset (0.0s)">0.0s</span>
-          <button class="btn-offset-nudge btn-offset-plus" id="drawer-offset-plus" title="Delay +0.1s">+</button>
-        </div>
-        <button class="btn-offset-quick btn-nudge-minus" id="drawer-nudge-minus5" title="Advance −0.5s">−0.5s</button>
-        <button class="btn-offset-quick btn-nudge-plus" id="drawer-nudge-plus5" title="Delay +0.5s">+0.5s</button>
-      </div>
-      <button class="btn-close-lyrics" id="btn-close-lyrics" title="Close Lyrics" aria-label="Close Lyrics">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <button type="button" class="btn-close-lyrics" id="btn-close-lyrics" title="Close Panel (Esc)" aria-label="Close Lyrics">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
           <line x1="18" y1="6" x2="6" y2="18"></line>
           <line x1="6" y1="6" x2="18" y2="18"></line>
         </svg>
       </button>
     </div>
-    <div class="lyrics-lines-container" id="lyrics-lines-container">
-      <!-- Injected sync lines -->
+    <div class="lyrics-header">
+      <div class="lyrics-meta">
+        <h3 id="lyrics-song-title">Nothing playing</h3>
+        <p id="lyrics-artist-name">Play a song to load live lyrics</p>
+      </div>
+      <div class="lyrics-sync-offset-wrap" id="drawer-lyrics-offset-wrap" title="Calibrate Lyrics Timing">
+        <span class="offset-caption">Sync</span>
+        <div class="offset-pill-group">
+          <button type="button" class="btn-offset-nudge btn-offset-minus" id="drawer-offset-minus" title="Advance &minus;0.1s">&minus;</button>
+          <span class="offset-badge" id="drawer-offset-val" title="Click to reset offset (0.0s)">0.0s</span>
+          <button type="button" class="btn-offset-nudge btn-offset-plus" id="drawer-offset-plus" title="Delay +0.1s">+</button>
+        </div>
+        <button type="button" class="btn-offset-quick btn-nudge-minus" id="drawer-nudge-minus5" title="Advance &minus;0.5s">&minus;0.5s</button>
+        <button type="button" class="btn-offset-quick btn-nudge-plus" id="drawer-nudge-plus5" title="Delay +0.5s">+0.5s</button>
+      </div>
     </div>
+    <div class="lyrics-lines-container" id="lyrics-lines-container"></div>
   </aside>
 
-  <!-- Preferences Modal -->
+  <!-- Docked / Slide-Over Up Next Queue Panel -->
+  <aside class="deja-queue-drawer" id="apple-queue-drawer" aria-label="Up Next Queue">
+    <div class="m3-drawer-topbar">
+      <div class="m3-drawer-tabs" role="tablist" aria-label="Right panel mode">
+        <button type="button" class="m3-drawer-tab" data-drawer-tab="lyrics" role="tab" aria-selected="false">Lyrics</button>
+        <button type="button" class="m3-drawer-tab active" data-drawer-tab="queue" role="tab" aria-selected="true">Up Next</button>
+      </div>
+      <div class="m3-drawer-topbar-actions">
+        <button type="button" class="m3-drawer-action-pill" id="btn-clear-queue" title="Clear upcoming tracks">Clear</button>
+        <button type="button" class="deja-lyrics-close" id="btn-close-queue" title="Close Panel (Esc)" aria-label="Close Queue">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18"></line>
+            <line x1="6" y1="6" x2="18" y2="18"></line>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="deja-queue-header">
+      <div>
+        <h3 class="deja-queue-title">Up Next</h3>
+        <span class="deja-queue-count" id="queue-count-label">0 tracks</span>
+      </div>
+    </div>
+    <div class="deja-queue-body" id="preview-queue-body"></div>
+  </aside>
+
+  <!-- Quick Preferences Modal -->
   <div class="modal-backdrop" id="settings-modal" style="display: none;">
     <div class="apple-modal-box">
       <div class="modal-header">
         <h2>Deja Preferences</h2>
-        <button class="modal-close-btn" id="btn-close-settings">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-settings" aria-label="Close Preferences">&times;</button>
       </div>
       <div class="modal-body">
         <div class="pref-item">
           <div class="pref-label">
             <strong>Appearance Theme</strong>
-            <small>Apple Music Dark, Light or OLED Black</small>
+            <small>Dark, Light, Pure Black OLED, or System</small>
           </div>
           <select id="pref-theme-select" class="apple-select">
-            <option value="dark">Apple Dark (Default)</option>
-            <option value="light">Apple Light</option>
-            <option value="pure-black">OLED Pure Black</option>
+            <option value="system">System (Auto)</option>
+            <option value="dark" selected>Dark (Default)</option>
+            <option value="light">Light</option>
+            <option value="pure-black">Pure Black OLED</option>
           </select>
         </div>
 
         <div class="pref-item">
           <div class="pref-label">
             <strong>Discord Rich Presence</strong>
-            <small>Broadcast current song & album art to Discord</small>
+            <small>Share your current track and artwork on Discord</small>
           </div>
           <input type="checkbox" id="pref-discord" class="apple-checkbox" checked>
         </div>
@@ -912,42 +1113,28 @@
         <div class="pref-item">
           <div class="pref-label">
             <strong>Minimize to System Tray</strong>
-            <small>Keep music playing quietly in taskbar tray</small>
+            <small>Keep music playing quietly in the Windows taskbar tray</small>
           </div>
           <input type="checkbox" id="pref-tray" class="apple-checkbox" checked>
         </div>
 
         <div class="pref-item">
           <div class="pref-label">
-            <strong>Google & YouTube TOS Compliance</strong>
-            <small>Standard Google ads are shown to free users; YouTube Premium members enjoy native ad-free playback.</small>
+            <strong>Google &amp; YouTube Terms Compliance</strong>
+            <small>Standard ads play for free accounts; YouTube Premium accounts enjoy ad-free playback.</small>
           </div>
-          <span class="compliance-tag">ACTIVE & ENFORCED</span>
+          <span class="compliance-tag">ACTIVE</span>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Up Next Queue Drawer (PlayerQueue.kt) -->
-  <aside class="deja-queue-drawer" id="apple-queue-drawer">
-    <div class="deja-queue-header">
-      <div>
-        <h3 class="deja-queue-title">Up Next</h3>
-        <span class="deja-queue-count" id="queue-count-label">3 tracks</span>
-      </div>
-      <button class="deja-lyrics-close" id="btn-close-queue">&times;</button>
-    </div>
-    <div class="deja-queue-body" id="preview-queue-body">
-      <!-- Injected preview queue items -->
-    </div>
-  </aside>
-
-  <!-- Audio Pipeline Modal (NerdStats.kt) -->
+  <!-- Audio Pipeline & Stats for Nerds Modal -->
   <div class="modal-backdrop" id="pipeline-modal" style="display: none;">
     <div class="apple-modal-box deja-pipeline-card">
       <div class="modal-header">
-        <h2>Audio Pipeline & Stats for Nerds</h2>
-        <button class="modal-close-btn" id="btn-close-pipeline">&times;</button>
+        <h2>Audio Pipeline &amp; Stats for Nerds</h2>
+        <button type="button" class="modal-close-btn" id="btn-close-pipeline" aria-label="Close Audio Pipeline">&times;</button>
       </div>
       <div class="modal-body">
         <div class="deja-pipeline-grid">
@@ -964,135 +1151,157 @@
             <div class="deja-pipeline-value" id="pipeline-samplerate">48.0 kHz</div>
           </div>
           <div class="deja-pipeline-cell">
-            <div class="deja-pipeline-label">Channels & Depth</div>
-            <div class="deja-pipeline-value" id="pipeline-channels">2.0 Stereo • 16-bit</div>
+            <div class="deja-pipeline-label">Channels &amp; Depth</div>
+            <div class="deja-pipeline-value" id="pipeline-channels">2.0 Stereo &bull; Float32</div>
           </div>
           <div class="deja-pipeline-cell">
             <div class="deja-pipeline-label">Buffer Health</div>
-            <div class="deja-pipeline-value" id="pipeline-buffer">18.4s forward buffer</div>
+            <div class="deja-pipeline-value" id="pipeline-buffer">Ready</div>
           </div>
           <div class="deja-pipeline-cell">
             <div class="deja-pipeline-label">Audio Quality Tier</div>
-            <div class="deja-pipeline-value" style="color: #34C759;" id="pipeline-tier">Deja Standard (160k Opus)</div>
+            <div class="deja-pipeline-value m3-pipeline-tier-ok" id="pipeline-tier">High Quality (160k Opus)</div>
           </div>
         </div>
-        <div style="font-size: 11.5px; color: var(--apple-text-tertiary); margin-top: 10px; line-height: 1.5;">
+        <div class="m3-pipeline-footnote">
           <strong>Audio Renderer:</strong> Chromium Hardware Audio Pipeline (Web Audio API sink)<br>
-          Real-time stream telemetry from Deja audio pipeline architecture.
+          Real-time stream telemetry from Deja&rsquo;s desktop audio engine.
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Sleep Timer Modal (SleepTimer.kt) -->
+  <!-- Sleep Timer Modal -->
   <div class="modal-backdrop" id="sleep-modal" style="display: none;">
     <div class="apple-modal-box">
       <div class="modal-header">
         <h2>Sleep Timer</h2>
-        <button class="modal-close-btn" id="btn-close-sleep">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-sleep" aria-label="Close Sleep Timer">&times;</button>
       </div>
       <div class="modal-body">
-        <div id="sleep-status-text" style="margin-bottom: 12px; font-size: 13px; color: var(--apple-text-secondary);">
+        <div id="sleep-status-text" class="m3-modal-subcopy">
           Sleep timer is currently inactive
         </div>
         <div class="deja-picker-options">
-          <button class="deja-picker-btn" id="btn-sleep-opt-track">
+          <button type="button" class="deja-picker-btn" id="btn-sleep-opt-track">
             <span>End of Current Track</span>
-            <small style="color: var(--apple-text-tertiary);">Pauses when song finishes</small>
+            <small>Pauses when the song finishes</small>
           </button>
-          <button class="deja-picker-btn" data-sleep="15">
+          <button type="button" class="deja-picker-btn" data-sleep="15">
             <span>15 Minutes</span>
-            <small style="color: var(--apple-text-tertiary);">900 seconds</small>
+            <small>Pause after 15 min</small>
           </button>
-          <button class="deja-picker-btn" data-sleep="30">
+          <button type="button" class="deja-picker-btn" data-sleep="30">
             <span>30 Minutes</span>
-            <small style="color: var(--apple-text-tertiary);">1,800 seconds</small>
+            <small>Pause after 30 min</small>
           </button>
-          <button class="deja-picker-btn" data-sleep="45">
+          <button type="button" class="deja-picker-btn" data-sleep="45">
             <span>45 Minutes</span>
-            <small style="color: var(--apple-text-tertiary);">2,700 seconds</small>
+            <small>Pause after 45 min</small>
           </button>
-          <button class="deja-picker-btn" data-sleep="60">
+          <button type="button" class="deja-picker-btn" data-sleep="60">
             <span>60 Minutes</span>
-            <small style="color: var(--apple-text-tertiary);">3,600 seconds</small>
+            <small>Pause after 1 hour</small>
           </button>
-          <button class="deja-picker-btn" id="btn-sleep-opt-cancel" style="color: #FF5F56;">
+          <button type="button" class="deja-picker-btn m3-picker-danger" id="btn-sleep-opt-cancel">
             <span>Turn Off Sleep Timer</span>
-            <small style="color: var(--apple-text-tertiary);">Cancel timer</small>
+            <small>Cancel active timer</small>
           </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Equalizer Modal (BitChord EqualizerScreen.kt) -->
+  <!-- Sound Enhancement, 5/10-Band Equalizer & Playback Dynamics Modal -->
   <div class="modal-backdrop" id="eq-modal" style="display: none;">
     <div class="apple-modal-box eq-modal-box">
       <div class="modal-header">
-        <div style="display:flex;align-items:center;gap:12px;">
-          <h2>Sound Enhancement & Equalizer</h2>
+        <div class="m3-eq-header-left">
+          <h2>Equalizer &amp; Sound</h2>
           <label class="bitchord-switch" title="Enable Equalizer DSP">
             <input type="checkbox" id="eq-master-switch" checked />
             <span class="bitchord-switch-slider"></span>
           </label>
         </div>
-        <button class="modal-close-btn" id="btn-close-eq">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-eq" aria-label="Close Equalizer">&times;</button>
       </div>
       <div class="modal-body eq-modal-body">
         <div class="eq-top-bar">
-          <div id="eq-status-text" style="font-size: 13px; color: var(--apple-text-secondary);">
+          <div id="eq-status-text" class="m3-eq-status">
             Active Preset: <strong>Flat</strong>
           </div>
           <div class="apple-segmented-control eq-mode-tabs" id="eq-mode-tabs">
-            <button type="button" class="segmented-tab active" id="eq-mode-manual" data-eq-mode="manual">Manual 5-Band</button>
-            <button type="button" class="segmented-tab" id="eq-mode-dynamic" data-eq-mode="dynamic">Dynamic Tone Pad</button>
+            <button type="button" class="segmented-tab active" id="eq-mode-manual" data-eq-mode="manual">5-Band</button>
+            <button type="button" class="segmented-tab" id="eq-mode-10band" data-eq-mode="10band">10-Band Graphic</button>
+            <button type="button" class="segmented-tab" id="eq-mode-dynamic" data-eq-mode="dynamic">Tone Pad</button>
           </div>
         </div>
 
-        <!-- Manual 5-Band Parametric EQ Sliders (EqualizerScreen.kt) -->
+        <!-- Tab 1: Manual 5-Band Parametric EQ Sliders -->
         <div class="eq-manual-panel" id="eq-manual-panel">
           <div class="eq-sliders-header">
-            <span>5-Band Parametric Filter (-12 dB to +12 dB)</span>
+            <span>5-Band Parametric Filter (&minus;12 dB to +12 dB)</span>
             <button type="button" class="btn-eq-mini-reset" id="btn-eq-reset-flat">Reset to Flat</button>
           </div>
           <div class="eq-sliders-grid" id="eq-sliders-grid">
             <div class="eq-band-col">
               <span class="eq-band-db" id="eq-db-0">0.0 dB</span>
-              <input type="range" class="eq-band-slider" id="eq-band-0" data-band-idx="0" min="-12" max="12" step="0.5" value="0" />
+              <input type="range" class="eq-band-slider" id="eq-band-0" data-band-idx="0" min="-12" max="12" step="0.5" value="0" aria-label="60 Hz Sub" />
               <span class="eq-band-freq">60 Hz</span>
               <small class="eq-band-label">Sub</small>
             </div>
             <div class="eq-band-col">
               <span class="eq-band-db" id="eq-db-1">0.0 dB</span>
-              <input type="range" class="eq-band-slider" id="eq-band-1" data-band-idx="1" min="-12" max="12" step="0.5" value="0" />
+              <input type="range" class="eq-band-slider" id="eq-band-1" data-band-idx="1" min="-12" max="12" step="0.5" value="0" aria-label="250 Hz Low-Mid" />
               <span class="eq-band-freq">250 Hz</span>
               <small class="eq-band-label">Low-Mid</small>
             </div>
             <div class="eq-band-col">
               <span class="eq-band-db" id="eq-db-2">0.0 dB</span>
-              <input type="range" class="eq-band-slider" id="eq-band-2" data-band-idx="2" min="-12" max="12" step="0.5" value="0" />
+              <input type="range" class="eq-band-slider" id="eq-band-2" data-band-idx="2" min="-12" max="12" step="0.5" value="0" aria-label="1 kHz Mid" />
               <span class="eq-band-freq">1 kHz</span>
               <small class="eq-band-label">Mid</small>
             </div>
             <div class="eq-band-col">
               <span class="eq-band-db" id="eq-db-3">0.0 dB</span>
-              <input type="range" class="eq-band-slider" id="eq-band-3" data-band-idx="3" min="-12" max="12" step="0.5" value="0" />
+              <input type="range" class="eq-band-slider" id="eq-band-3" data-band-idx="3" min="-12" max="12" step="0.5" value="0" aria-label="4 kHz Presence" />
               <span class="eq-band-freq">4 kHz</span>
               <small class="eq-band-label">Presence</small>
             </div>
             <div class="eq-band-col">
               <span class="eq-band-db" id="eq-db-4">0.0 dB</span>
-              <input type="range" class="eq-band-slider" id="eq-band-4" data-band-idx="4" min="-12" max="12" step="0.5" value="0" />
+              <input type="range" class="eq-band-slider" id="eq-band-4" data-band-idx="4" min="-12" max="12" step="0.5" value="0" aria-label="12 kHz Air" />
               <span class="eq-band-freq">12 kHz</span>
               <small class="eq-band-label">Air</small>
             </div>
           </div>
         </div>
 
-        <!-- Dynamic 2D Tone Pad (EqualizerScreen.kt Dynamic Tone Mode) -->
+        <!-- Tab 2: 10-Band Graphic Equalizer -->
+        <div class="eq-10band-panel" id="eq-10band-panel" style="display: none;">
+          <div class="eq-sliders-header">
+            <span>10-Band Graphic Filter (31 Hz &ndash; 16 kHz)</span>
+            <button type="button" class="btn-eq-mini-reset" id="btn-eq10-reset-flat">Reset 10-Band</button>
+          </div>
+          <div class="eq-10band-grid" id="eq-10band-grid">
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-0">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-0" data-eq10-idx="0" min="-12" max="12" step="0.5" value="0" aria-label="31 Hz" /><span class="eq-band-freq">31</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-1">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-1" data-eq10-idx="1" min="-12" max="12" step="0.5" value="0" aria-label="62 Hz" /><span class="eq-band-freq">62</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-2">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-2" data-eq10-idx="2" min="-12" max="12" step="0.5" value="0" aria-label="125 Hz" /><span class="eq-band-freq">125</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-3">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-3" data-eq10-idx="3" min="-12" max="12" step="0.5" value="0" aria-label="250 Hz" /><span class="eq-band-freq">250</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-4">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-4" data-eq10-idx="4" min="-12" max="12" step="0.5" value="0" aria-label="500 Hz" /><span class="eq-band-freq">500</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-5">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-5" data-eq10-idx="5" min="-12" max="12" step="0.5" value="0" aria-label="1 kHz" /><span class="eq-band-freq">1k</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-6">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-6" data-eq10-idx="6" min="-12" max="12" step="0.5" value="0" aria-label="2 kHz" /><span class="eq-band-freq">2k</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-7">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-7" data-eq10-idx="7" min="-12" max="12" step="0.5" value="0" aria-label="4 kHz" /><span class="eq-band-freq">4k</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-8">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-8" data-eq10-idx="8" min="-12" max="12" step="0.5" value="0" aria-label="8 kHz" /><span class="eq-band-freq">8k</span></div>
+            <div class="eq-band-col eq-band-col--sm"><span class="eq-band-db" id="eq10-db-9">0</span><input type="range" class="eq-band-slider eq10-band-slider" id="eq10-band-9" data-eq10-idx="9" min="-12" max="12" step="0.5" value="0" aria-label="16 kHz" /><span class="eq-band-freq">16k</span></div>
+          </div>
+          <div class="eq10-presets-row" id="eq10-presets-row"></div>
+        </div>
+
+        <!-- Tab 3: Dynamic 2D Tone Pad -->
         <div class="eq-dynamic-panel" id="eq-dynamic-panel" style="display: none;">
           <div class="eq-sliders-header">
-            <span>Drag puck to sculpt tone (Warm/Bright × Scooped/Mid-Forward)</span>
+            <span>Drag puck to sculpt tone (Warm/Bright &times; Scooped/Mid-Forward)</span>
             <div class="eq-bw-toggle">
               <button type="button" class="eq-bw-btn active" id="eq-bw-broad" data-bw="broad">Broad Q</button>
               <button type="button" class="eq-bw-btn" id="eq-bw-focused" data-bw="focused">Focused Q</button>
@@ -1107,46 +1316,83 @@
             <div class="tone-pad-crosshair-v"></div>
             <div class="tone-pad-puck" id="eq-tone-puck" style="left: 50%; top: 50%;"></div>
           </div>
-          <div class="eq-tone-coords" id="eq-tone-coords">Tilt: Neutral (0%) • Mid Focus: Neutral (0%)</div>
+          <div class="eq-tone-coords" id="eq-tone-coords">Tilt: Neutral (0%) &bull; Mid Focus: Neutral (0%)</div>
         </div>
 
-        <!-- Stereo Balance Control (EqualizerScreen.kt) -->
+        <!-- Playback Dynamics Strip: Speed, Crossfade, ReplayGain, AutoMix -->
+        <div class="m3-eq-dynamics-card">
+          <div class="m3-eq-dyn-row">
+            <span class="m3-eq-dyn-label">Playback Speed</span>
+            <div class="m3-speed-pills" id="eq-speed-pills">
+              <button type="button" class="m3-chip-btn" data-speed="0.5">0.5&times;</button>
+              <button type="button" class="m3-chip-btn" data-speed="0.75">0.75&times;</button>
+              <button type="button" class="m3-chip-btn active" data-speed="1">1.0&times;</button>
+              <button type="button" class="m3-chip-btn" data-speed="1.15">1.15&times;</button>
+              <button type="button" class="m3-chip-btn" data-speed="1.25">1.25&times;</button>
+              <button type="button" class="m3-chip-btn" data-speed="1.5">1.5&times;</button>
+              <button type="button" class="m3-chip-btn" data-speed="2">2.0&times;</button>
+            </div>
+          </div>
+          <div class="m3-eq-dyn-row m3-eq-dyn-slider-row">
+            <span class="m3-eq-dyn-label">Crossfade</span>
+            <input type="range" id="eq-crossfade-slider" min="0" max="12" step="1" value="0" aria-label="Crossfade duration in seconds" />
+            <strong class="m3-eq-dyn-val" id="eq-crossfade-val">Off (0s)</strong>
+          </div>
+          <div class="m3-eq-dyn-toggles">
+            <label class="m3-inline-toggle">
+              <span>ReplayGain / Loudness Norm</span>
+              <span class="bitchord-switch">
+                <input type="checkbox" id="eq-replaygain-toggle" />
+                <span class="bitchord-switch-slider"></span>
+              </span>
+            </label>
+            <label class="m3-inline-toggle">
+              <span>AutoMix Transitions</span>
+              <span class="bitchord-switch">
+                <input type="checkbox" id="eq-automix-toggle" />
+                <span class="bitchord-switch-slider"></span>
+              </span>
+            </label>
+          </div>
+        </div>
+
+        <!-- Stereo Balance Control -->
         <div class="eq-balance-card">
           <div class="eq-balance-header">
             <span>Stereo Channel Balance</span>
-            <div style="display:flex;align-items:center;gap:8px;">
+            <div class="m3-eq-bal-right">
               <strong id="eq-balance-val">Center (0%)</strong>
               <button type="button" class="btn-eq-mini-reset" id="btn-eq-balance-center">Center</button>
             </div>
           </div>
           <div class="eq-balance-slider-row">
             <span class="eq-bal-side">L</span>
-            <input type="range" id="eq-balance-slider" min="-100" max="100" step="1" value="0" />
+            <input type="range" id="eq-balance-slider" min="-100" max="100" step="1" value="0" aria-label="Stereo channel balance" />
             <span class="eq-bal-side">R</span>
           </div>
         </div>
 
         <div class="eq-presets-heading">Reference Presets</div>
         <div class="deja-picker-options" id="eq-picker-options">
-          <button class="deja-picker-btn selected" data-eq="Flat">
+          <button type="button" class="deja-picker-btn selected" data-eq="Flat">
             <span>Flat</span>
-            <small style="color: var(--apple-text-tertiary);">Pristine neutral reference</small>
+            <small>Pristine neutral reference</small>
           </button>
-          <button class="deja-picker-btn" data-eq="Bass Boost">
+          <button type="button" class="deja-picker-btn" data-eq="Bass Boost">
             <span>Bass Boost</span>
-            <small style="color: var(--apple-text-tertiary);">+6dB sub-bass punch</small>
+            <small>+6 dB sub-bass punch</small>
           </button>
-          <button class="deja-picker-btn" data-eq="Acoustic">
+          <button type="button" class="deja-picker-btn" data-eq="Acoustic">
             <span>Acoustic</span>
-            <small style="color: var(--apple-text-tertiary);">+3dB warm mids</small>
+            <small>+3 dB warm mids</small>
           </button>
-          <button class="deja-picker-btn" data-eq="Vocal Booster">
+          <button type="button" class="deja-picker-btn" data-eq="Vocal Booster">
             <span>Vocal Booster</span>
-            <small style="color: var(--apple-text-tertiary);">+4dB vocal clarity</small>
+            <small>+4 dB vocal clarity</small>
           </button>
-          <button class="deja-picker-btn" data-eq="Treble Booster">
+          <button type="button" class="deja-picker-btn" data-eq="Treble Booster">
             <span>Treble Booster</span>
-            <small style="color: var(--apple-text-tertiary);">+5dB crisp highs</small>
+            <small>+5 dB crisp highs</small>
           </button>
         </div>
       </div>
@@ -1158,83 +1404,78 @@
     <div class="apple-modal-box">
       <div class="modal-header">
         <h2>New Playlist</h2>
-        <button class="modal-close-btn" id="btn-close-create-playlist">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-create-playlist" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px;">
-          <label style="font-size: 13px; font-weight: 600; color: var(--text-secondary);">Playlist Name</label>
+        <div class="m3-form-field">
+          <label for="input-new-playlist-title">Playlist Name</label>
           <input type="text" id="input-new-playlist-title" class="apple-text-input" placeholder="e.g. Late Night Chill" />
         </div>
-        <div style="display: flex; flex-direction: column; gap: 6px; margin-bottom: 20px;">
-          <label style="font-size: 13px; font-weight: 600; color: var(--text-secondary);">Description (Optional)</label>
+        <div class="m3-form-field m3-form-field--lg">
+          <label for="input-new-playlist-desc">Description (Optional)</label>
           <input type="text" id="input-new-playlist-desc" class="apple-text-input" placeholder="e.g. Warm acoustic tracks and mellow beats" />
         </div>
-        <div style="display: flex; justify-content: flex-end; gap: 10px;">
-          <button class="btn-apple-secondary" id="btn-cancel-create-playlist" style="padding: 8px 18px;">Cancel</button>
-          <button class="btn-apple-primary" id="btn-confirm-create-playlist" style="padding: 8px 20px;">Create</button>
+        <div class="m3-modal-footer-actions">
+          <button type="button" class="btn-apple-secondary" id="btn-cancel-create-playlist">Cancel</button>
+          <button type="button" class="btn-apple-primary" id="btn-confirm-create-playlist">Create</button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Add Song to Playlist Modal -->
+  <!-- Add Song to Playlist Modal (Must precede #account-login-modal with balanced divs) -->
   <div class="modal-backdrop" id="add-to-playlist-modal" style="display: none;">
     <div class="apple-modal-box">
       <div class="modal-header">
         <h2>Add to Playlist</h2>
-        <button class="modal-close-btn" id="btn-close-add-to-playlist">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-add-to-playlist" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body">
-        <div id="add-to-playlist-song-info" style="font-size: 14px; font-weight: 600; color: var(--apple-accent); margin-bottom: 16px;"></div>
-        <div style="margin-bottom: 12px;">
-          <button class="btn-apple-secondary" id="btn-modal-create-and-add" style="width: 100%; justify-content: center; margin-bottom: 14px;">
+        <div id="add-to-playlist-song-info" class="m3-add-playlist-song"></div>
+        <div class="m3-add-playlist-new-wrap">
+          <button type="button" class="btn-apple-secondary m3-btn-full" id="btn-modal-create-and-add">
             + Create New Playlist
           </button>
         </div>
-        <div class="deja-picker-options" id="add-to-playlist-list" style="max-height: 240px; overflow-y: auto;">
-          <!-- List of custom playlists dynamically injected -->
-        </div>
+        <div class="deja-picker-options m3-picker-scroll" id="add-to-playlist-list"></div>
       </div>
     </div>
   </div>
 
-  <!-- Apple Music Style Account & Sign-in Modal (BitChord multi-method auth) -->
+  <!-- YouTube Music Account & Sign-in Modal -->
   <div class="modal-backdrop" id="account-login-modal" style="display: none;">
     <div class="apple-modal-box account-modal-box">
       <div class="modal-header">
         <h2 id="account-modal-title">Sign in to YouTube Music</h2>
-        <button class="modal-close-btn" id="btn-close-account-modal">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-account-modal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body" id="account-modal-body">
-        <!-- Segmented Tab Navigation for Logged-out state -->
         <div class="apple-segmented-control" id="login-modal-tabs">
-          <button class="segmented-tab active" id="tab-btn-browser" data-tab="browser">1-Click Browser Sync</button>
-          <button class="segmented-tab" id="tab-btn-cookies" data-tab="cookies">Paste Cookie / Token</button>
-          <button class="segmented-tab" id="tab-btn-inapp" data-tab="inapp">In-App Window</button>
+          <button type="button" class="segmented-tab active" id="tab-btn-browser" data-tab="browser">1-Click Browser Sync</button>
+          <button type="button" class="segmented-tab" id="tab-btn-cookies" data-tab="cookies">Paste Cookie / Token</button>
+          <button type="button" class="segmented-tab" id="tab-btn-inapp" data-tab="inapp">In-App Window</button>
         </div>
 
-        <!-- Tab 1: 1-Click Browser Sync (Recommended) -->
+        <!-- Tab 1: 1-Click Browser Sync -->
         <div class="login-tab-content" id="tab-content-browser">
           <div class="browser-connect-inner">
             <div class="connect-banner-highlight">
-              <div class="connect-banner-icon">
+              <div class="connect-banner-icon" aria-hidden="true">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
                   <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
                 </svg>
               </div>
               <div class="connect-banner-text">
-                <strong>Fastest & 100% Reliable:</strong> Google blocks password entry inside desktop app windows with <em>"Browser or app may not be secure"</em>. Browser Sync bypasses this by safely importing your active session from Chrome, Edge, Brave, or Firefox in 5 seconds!
+                <strong>Fastest &amp; Most Reliable:</strong> Google blocks password entry inside desktop app windows with <em>&ldquo;Browser or app may not be secure&rdquo;</em>. Browser Sync safely imports your active session from Chrome, Edge, Brave, or Firefox in seconds.
               </div>
             </div>
 
-            <!-- Two-step cards -->
             <div class="connect-steps-grid">
-              <!-- Step 1 -->
               <div class="connect-step-card">
                 <div class="step-badge">Step 1</div>
                 <h4>Open YouTube Music</h4>
-                <p>Ensure you are signed in to YouTube Music in your default browser.</p>
-                <button class="btn-apple-secondary btn-mini-open" id="btn-open-ytm-browser" style="display:inline-flex;align-items:center;justify-content:center;gap:5px;">
+                <p>Make sure you are signed in to YouTube Music in your default browser.</p>
+                <button type="button" class="btn-apple-secondary btn-mini-open" id="btn-open-ytm-browser">
                   <span>Open YouTube Music</span>
                   <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>
@@ -1244,46 +1485,42 @@
                 </button>
               </div>
 
-              <!-- Step 2 -->
               <div class="connect-step-card">
                 <div class="step-badge">Step 2</div>
-                <h4>Click or Drag Bookmarklet</h4>
+                <h4>Drag Sync Bookmarklet</h4>
                 <p>Drag this button to your Bookmarks Bar, then click it on YouTube Music:</p>
-                <a id="deja-bookmarklet-link" class="btn-apple-primary bookmarklet-button" href="javascript:(function(){var c=document.cookie;if(!c||c.indexOf('SAPISID')===-1){alert('Please navigate to music.youtube.com and make sure you are signed in first!');return;}fetch('http://127.0.0.1:3728/sync?c='+encodeURIComponent(c),{mode:'no-cors'}).then(function(){alert('Sync sent to Deja! Return to Deja now.');}).catch(function(e){alert('Could not reach Deja. Please make sure Deja is running!');});})()" title="Drag this button to your browser Bookmarks Bar!">
-                  Drag Me: "Sync Deja"
+                <a id="deja-bookmarklet-link" class="btn-apple-primary bookmarklet-button" href="javascript:(function(){var c=document.cookie;if(!c||c.indexOf('SAPISID')===-1){alert('Please navigate to music.youtube.com and make sure you are signed in first!');return;}fetch('http://127.0.0.1:3728/sync?c='+encodeURIComponent(c),{mode:'no-cors'}).then(function(){alert('Sync sent to Deja! Return to Deja now.');}).catch(function(e){alert('Could not reach Deja. Please make sure Deja is running!');});})()" title="Drag this button to your browser Bookmarks Bar">
+                  Drag Me: &ldquo;Sync Deja&rdquo;
                 </a>
               </div>
             </div>
 
-            <!-- Fast Action Buttons -->
-            <div style="display: flex; gap: 8px; margin-bottom: 14px;">
-              <button class="btn-apple-secondary" id="btn-open-sync-helper" style="flex: 1; display: flex; align-items: center; justify-content: center; gap: 6px; padding: 10px; font-weight: 600;">
+            <div class="m3-sync-helper-row">
+              <button type="button" class="btn-apple-secondary m3-btn-full" id="btn-open-sync-helper">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/><line x1="2" y1="12" x2="22" y2="12"/></svg>
                 <span>Open Browser Sync Helper</span>
               </button>
             </div>
 
-            <!-- Instant 1-Click Clipboard Connect -->
-            <div class="connect-method-card" style="margin-bottom: 14px; background: rgba(250,45,72,0.08); border: 1px solid rgba(250,45,72,0.3); border-radius: 12px; padding: 14px;">
-              <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom:6px;">
-                <strong style="color:#fff; font-size:13px; display:flex; align-items:center; gap:6px;">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+            <div class="connect-method-card m3-clipboard-connect-card">
+              <div class="method-card-header">
+                <strong class="method-card-title m3-inline-title">
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
                   Instant 1-Click Clipboard Connect
                 </strong>
               </div>
-              <p style="font-size:12px; color:var(--text-secondary); margin:0 0 10px 0;">Copied cookies, SAPISID, or cURL from browser? Click below to connect instantly:</p>
-              <button class="btn-apple-primary" id="btn-paste-clipboard-connect" style="display:flex; align-items:center; justify-content:center; gap:8px; width:100%; padding:10px 16px; font-weight:600; cursor:pointer;">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
-                <span>Paste from Clipboard & Connect</span>
+              <p class="method-card-sub">Copied cookies, SAPISID, or cURL from your browser? Connect instantly:</p>
+              <button type="button" class="btn-apple-primary m3-btn-full" id="btn-paste-clipboard-connect">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg>
+                <span>Paste from Clipboard &amp; Connect</span>
               </button>
-              <div class="cookie-import-status" id="clipboard-import-status" style="margin-top:6px; font-size:12px; text-align:center;"></div>
+              <div class="cookie-import-status" id="clipboard-import-status"></div>
             </div>
 
-            <!-- Alternative: Console Snippet -->
-            <div class="connect-method-card" style="margin-top: 14px;">
+            <div class="connect-method-card">
               <div class="method-card-header">
                 <span class="method-card-title">Or Run 1-Line in Browser Console (F12):</span>
-                <button class="btn-apple-secondary btn-mini-copy" id="btn-copy-sync-snippet" title="Copy snippet to clipboard">
+                <button type="button" class="btn-apple-secondary btn-mini-copy" id="btn-copy-sync-snippet" title="Copy snippet to clipboard">
                   Copy Snippet
                 </button>
               </div>
@@ -1292,7 +1529,6 @@
               </div>
             </div>
 
-            <!-- Live Status Indicator -->
             <div class="server-status-pill">
               <span class="status-dot-pulse"></span>
               <span id="sync-server-status-text">Deja local sync listener is ready on localhost:3728</span>
@@ -1305,35 +1541,35 @@
           <div class="connect-method-card">
             <span class="method-card-title">Paste Cookie String, JSON Export, or SAPISID</span>
             <p class="method-card-sub">
-              Paste your YouTube Music cookies (from Cookie-Editor extension or browser) or raw <code>SAPISID</code> token:
+              Paste your YouTube Music cookies (from a browser extension or DevTools) or raw <code>SAPISID</code> token:
             </p>
             <textarea id="input-session-cookies" class="apple-text-input cookie-textarea" placeholder="Paste SAPISID=...; LOGIN_INFO=... or raw SAPISID token here"></textarea>
             <div class="cookie-submit-row">
               <span class="cookie-import-status" id="cookie-import-status"></span>
-              <button class="btn-apple-primary" id="btn-submit-session-cookies">
+              <button type="button" class="btn-apple-primary" id="btn-submit-session-cookies">
                 Connect Account
               </button>
             </div>
           </div>
         </div>
 
-        <!-- Tab 3: In-App Window (Experimental) -->
+        <!-- Tab 3: In-App Window -->
         <div class="login-tab-content" id="tab-content-inapp" style="display: none;">
           <div class="login-content-inner">
-            <div class="login-hero-icon">
+            <div class="login-hero-icon" aria-hidden="true">
               <svg width="32" height="32" viewBox="0 0 24 24" fill="currentColor">
                 <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm-1 14.5v-9l6 4.5-6 4.5z"/>
               </svg>
             </div>
             <h3 class="login-prompt-title">In-App Google Sign In</h3>
             <div class="google-warning-box">
-              <strong>Google Restriction:</strong> Google actively blocks embedded desktop windows with <em>"This browser or app may not be secure"</em> after entering your email. If Google blocks you, please switch to <strong>1-Click Browser Sync</strong> instead.
+              <strong>Google Restriction:</strong> Google actively blocks embedded desktop windows with <em>&ldquo;This browser or app may not be secure&rdquo;</em> after entering your email. If blocked, switch to <strong>1-Click Browser Sync</strong> instead.
             </div>
-            <div style="display: flex; flex-direction: column; gap: 10px; width: 100%;">
-              <button class="btn-apple-primary login-action-btn" id="btn-modal-open-login">
+            <div class="m3-inapp-btns">
+              <button type="button" class="btn-apple-primary login-action-btn" id="btn-modal-open-login">
                 Open Google Login Window
               </button>
-              <button class="btn-apple-secondary login-action-btn" id="btn-modal-open-ytm-web">
+              <button type="button" class="btn-apple-secondary login-action-btn" id="btn-modal-open-ytm-web">
                 Open YouTube Music Web Window
               </button>
             </div>
@@ -1341,12 +1577,12 @@
           </div>
         </div>
 
-        <!-- Logged-in Profile View (Shown when liveAccount.isLoggedIn) -->
+        <!-- Signed-In Profile View -->
         <div class="account-profile-view" id="account-profile-view" style="display: none;">
           <div class="profile-hero">
             <div class="profile-avatar-large" id="profile-avatar-large-text">G</div>
-            <img class="profile-avatar-large-img" id="profile-avatar-large-img" style="display:none;" alt="Avatar" />
-            <h3 class="profile-name" id="profile-display-name">Google User</h3>
+            <img class="profile-avatar-large-img" id="profile-avatar-large-img" style="display:none;" alt="Profile avatar" />
+            <h3 class="profile-name" id="profile-display-name">Google Account</h3>
             <span class="profile-handle" id="profile-handle">@user</span>
             <div class="profile-status-badge">
               <span class="status-indicator-dot"></span>
@@ -1354,15 +1590,9 @@
             </div>
           </div>
           <div class="profile-actions-row">
-            <button class="btn-apple-secondary" id="btn-switch-channel">
-              Switch Channel
-            </button>
-            <button class="btn-apple-secondary" id="btn-switch-account">
-              Switch Account
-            </button>
-            <button class="btn-apple-secondary btn-signout" id="btn-modal-logout">
-              Sign Out
-            </button>
+            <button type="button" class="btn-apple-secondary" id="btn-switch-channel">Switch Channel</button>
+            <button type="button" class="btn-apple-secondary" id="btn-switch-account">Switch Account</button>
+            <button type="button" class="btn-apple-secondary btn-signout" id="btn-modal-logout">Sign Out</button>
           </div>
           <div class="account-channels-list" id="account-channels-list" style="display: none; margin-top: 14px;"></div>
         </div>
@@ -1370,7 +1600,63 @@
     </div>
   </div>
 
-  <!-- Spotify Canvas / Apple Music Motion Video Thumbnail Preview Card -->
+  <!-- Ctrl+K Quick Command Palette Modal -->
+  <div class="modal-backdrop m3-palette-backdrop" id="command-palette-modal" style="display: none;" role="dialog" aria-modal="true" aria-label="Command Palette">
+    <div class="m3-palette-box">
+      <div class="m3-palette-input-row">
+        <svg class="m3-palette-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7.5"></circle>
+          <line x1="20.5" y1="20.5" x2="16.4" y2="16.4"></line>
+        </svg>
+        <input type="text" id="command-palette-input" class="m3-palette-input" placeholder="Jump to a view, song, playlist, or run a command..." autocomplete="off" aria-label="Command palette search" />
+        <kbd class="m3-kbd">Esc</kbd>
+      </div>
+      <div class="m3-palette-results" id="command-palette-results" role="listbox"></div>
+      <div class="m3-palette-footer">
+        <span><kbd class="m3-kbd">&uarr;</kbd><kbd class="m3-kbd">&darr;</kbd> Navigate</span>
+        <span><kbd class="m3-kbd">Enter</kbd> Select</span>
+        <span><kbd class="m3-kbd">Esc</kbd> Close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Cheat-Sheet Modal (?) -->
+  <div class="modal-backdrop" id="shortcuts-modal" style="display: none;" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts">
+    <div class="apple-modal-box m3-shortcuts-modal-box">
+      <div class="modal-header">
+        <h2>Keyboard Shortcuts</h2>
+        <button type="button" class="modal-close-btn" id="btn-close-shortcuts" aria-label="Close Keyboard Shortcuts">&times;</button>
+      </div>
+      <div class="modal-body m3-shortcuts-grid">
+        <div class="m3-shortcut-group">
+          <h3 class="m3-shortcut-heading">Playback</h3>
+          <div class="m3-shortcut-row"><span>Play / Pause</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Space</kbd> / <kbd class="m3-kbd">K</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Seek &minus;5 s / +5 s</span><span class="m3-kbd-combo"><kbd class="m3-kbd">&larr;</kbd> <kbd class="m3-kbd">&rarr;</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Seek &minus;10 s / +10 s</span><span class="m3-kbd-combo"><kbd class="m3-kbd">J</kbd> / <kbd class="m3-kbd">Shift</kbd>+<kbd class="m3-kbd">L</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Previous Track</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Ctrl</kbd>+<kbd class="m3-kbd">&larr;</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Next Track</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Ctrl</kbd>+<kbd class="m3-kbd">&rarr;</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Volume Up / Down</span><span class="m3-kbd-combo"><kbd class="m3-kbd">&uarr;</kbd> <kbd class="m3-kbd">&darr;</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Mute / Unmute</span><span class="m3-kbd-combo"><kbd class="m3-kbd">M</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Toggle Shuffle</span><span class="m3-kbd-combo"><kbd class="m3-kbd">S</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Cycle Repeat</span><span class="m3-kbd-combo"><kbd class="m3-kbd">R</kbd></span></div>
+        </div>
+        <div class="m3-shortcut-group">
+          <h3 class="m3-shortcut-heading">Navigation &amp; Views</h3>
+          <div class="m3-shortcut-row"><span>Command Palette</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Ctrl</kbd>+<kbd class="m3-kbd">K</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Toggle Synced Lyrics</span><span class="m3-kbd-combo"><kbd class="m3-kbd">L</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Toggle Up Next Queue</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Q</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Fullscreen Now Playing</span><span class="m3-kbd-combo"><kbd class="m3-kbd">F</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Toggle Mini Player</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Alt</kbd>+<kbd class="m3-kbd">M</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Collapse Sidebar Rail</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Ctrl</kbd>+<kbd class="m3-kbd">B</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Track Context Menu</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Right-Click</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Keyboard Shortcuts</span><span class="m3-kbd-combo"><kbd class="m3-kbd">?</kbd></span></div>
+          <div class="m3-shortcut-row"><span>Dismiss Active Layer</span><span class="m3-kbd-combo"><kbd class="m3-kbd">Esc</kbd></span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Floating Motion / Video Preview Card -->
   <div class="deja-video-dock" id="deja-video-dock" style="display: none;">
     <div class="deja-video-dock-body">
       <img src="" alt="" id="dock-poster-img" class="dock-poster-img">
@@ -1378,48 +1664,47 @@
       <div class="deja-video-dock-header">
         <div class="deja-video-dock-title-wrap">
           <span class="deja-video-live-dot"></span>
-          <span class="deja-video-dock-badge" id="deja-video-dock-badge">Apple Motion</span>
+          <span class="deja-video-dock-badge" id="deja-video-dock-badge">Animated Art</span>
         </div>
         <div class="deja-video-dock-actions">
-          <button class="deja-video-dock-btn" id="btn-dock-expand" title="Expand to Now Playing">
+          <button type="button" class="deja-video-dock-btn" id="btn-dock-expand" title="Expand to Now Playing" aria-label="Expand to Now Playing">
             <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
           </button>
-          <button class="deja-video-dock-btn" id="btn-dock-close" title="Close Video Preview">
+          <button type="button" class="deja-video-dock-btn" id="btn-dock-close" title="Close Video Preview" aria-label="Close Video Preview">
             <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
           </button>
         </div>
       </div>
       <div class="deja-video-dock-footer">
-        <span class="deja-video-dock-title" id="deja-video-dock-title">Cruel Summer</span>
-        <span class="deja-video-dock-sub" id="deja-video-dock-sub">Taylor Swift</span>
+        <span class="deja-video-dock-title" id="deja-video-dock-title">Nothing playing</span>
+        <span class="deja-video-dock-sub" id="deja-video-dock-sub">Deja</span>
       </div>
     </div>
   </div>
 
   <!-- Download Progress / Completion Toast -->
   <div class="deja-download-toast" id="deja-download-toast" style="display: none;">
-    <div class="deja-dl-toast-icon" id="deja-dl-toast-icon">↓</div>
+    <div class="deja-dl-toast-icon" id="deja-dl-toast-icon">&darr;</div>
     <div class="deja-dl-toast-text">
       <div class="deja-dl-toast-title" id="deja-dl-toast-title">Downloading Track...</div>
       <div class="deja-dl-toast-sub" id="deja-dl-toast-sub">Saving to Music/Deja</div>
     </div>
-    <button class="deja-dl-toast-btn" id="deja-dl-toast-open" style="display: none;">Open Folder</button>
+    <button type="button" class="deja-dl-toast-btn" id="deja-dl-toast-open" style="display: none;">Open Folder</button>
   </div>
 
-  <!-- Hidden YouTube Player Host & Native BitChord HTML5 Audio Element -->
+  <!-- Hidden YouTube Player Host & Native HTML5 Audio Element -->
   <div id="yt-player-container" style="position: fixed; width: 320px; height: 180px; bottom: 10px; right: 10px; opacity: 0.001; pointer-events: none; z-index: -999;"></div>
   <audio id="deja-audio-element" preload="auto" style="display: none;"></audio>
 
-  
-  <!-- BitChord Mobile-Style Frosted Glass Software Update Alert (Matches UpdateAvailableDialog.kt) -->
+  <!-- In-App Software Update Dialog -->
   <div class="bitchord-update-scrim" id="bitchord-update-dialog" style="display: none;">
     <div class="bitchord-update-card" role="dialog" aria-labelledby="bitchord-update-title">
       <div class="bitchord-update-body">
         <div class="bitchord-update-icon-pill">
-          <img src="../../assets/icon.png" alt="Deja" width="28" height="28" style="border-radius:7px;" />
+          <img src="../../assets/icon.png" alt="Deja" width="28" height="28" class="m3-update-icon-img" />
         </div>
         <div class="bitchord-update-title" id="bitchord-update-title">Software Update</div>
-        <div class="bitchord-update-sub" id="bitchord-update-sub">Deja v1.3.0 is available and ready to install.</div>
+        <div class="bitchord-update-sub" id="bitchord-update-sub">A new version of Deja is available and ready to install.</div>
 
         <div class="bitchord-update-progress-track" id="bitchord-update-progress-track" style="display: none;">
           <div class="bitchord-update-progress-fill" id="bitchord-update-progress-fill" style="width: 0%;"></div>
@@ -1427,13 +1712,13 @@
         <div class="bitchord-update-error" id="bitchord-update-error" style="display: none;"></div>
 
         <div class="bitchord-update-notes-wrap" id="bitchord-update-notes-wrap">
-          <div class="bitchord-update-rule" style="margin: 12px 0 10px 0;"></div>
-          <div class="bitchord-update-notes-heading">What's New</div>
+          <div class="bitchord-update-rule m3-update-rule-sp"></div>
+          <div class="bitchord-update-notes-heading">What&rsquo;s New</div>
           <div class="bitchord-update-notes-scroll" id="bitchord-update-notes">
-            • Seamless in-app OTA updates with live progress bar (no browser needed).<br/>
-            • Deja frosted glass UI, floating pill player &amp; smooth 60fps word-synced lyrics.<br/>
-            • Exclusive Apple Music Motion animated artwork on PC &amp; Mobile.<br/>
-            • Official Deja Discord Rich Presence branding.
+            &bull; Seamless in-app updates with live progress bar.<br/>
+            &bull; Expressive desktop layout, wavy seek bar &amp; rotating Play button.<br/>
+            &bull; 24-hour Listening Clock, Deja Spot rooms &amp; 10-band Graphic EQ.<br/>
+            &bull; Official Deja Discord Rich Presence and offline downloads.
           </div>
         </div>
       </div>
@@ -1445,18 +1730,18 @@
     </div>
   </div>
 
-  <!-- BitChord Settings Sub-Screen & Picker Sheet Overlay -->
+  <!-- Settings Sub-Screen & Picker Sheet Overlay -->
   <div class="modal-backdrop bitchord-submodal-backdrop" id="bitchord-submodal-overlay" style="display: none;">
     <div class="apple-modal-box bitchord-submodal-box" id="bitchord-submodal-box">
       <div class="modal-header">
         <h2 id="bitchord-submodal-title">Settings</h2>
-        <button class="modal-close-btn" id="btn-close-bitchord-submodal">&times;</button>
+        <button type="button" class="modal-close-btn" id="btn-close-bitchord-submodal" aria-label="Close">&times;</button>
       </div>
       <div class="modal-body" id="bitchord-submodal-body"></div>
     </div>
   </div>
 
-  <!-- Hidden file input for BitChord Backup JSON Import -->
+  <!-- Hidden file input for Backup JSON Import -->
   <input type="file" id="bitchord-backup-file-input" accept=".json,application/json" style="display: none;" />
 
   <!-- One-time unobtrusive "That's peak · 2026" reveal prompt -->

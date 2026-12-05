@@ -362,6 +362,22 @@ function createWindow() {
       } catch {}
     });
 
+    mainWindow.on('maximize', () => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+          mainWindow.webContents.send('window-maximized-changed', true);
+        }
+      } catch {}
+    });
+
+    mainWindow.on('unmaximize', () => {
+      try {
+        if (mainWindow && !mainWindow.isDestroyed() && mainWindow.webContents) {
+          mainWindow.webContents.send('window-maximized-changed', false);
+        }
+      } catch {}
+    });
+
     mainWindow.webContents.setWindowOpenHandler(({ url }) => {
       // Open external links in default system browser except Google auth URLs and consent UI
       if (
@@ -420,9 +436,14 @@ ipcMain.handle('window-action', (event, action) => {
   }
 });
 
-function toggleMiniPlayer() {
-  if (!mainWindow) return;
-  isMiniPlayer = !isMiniPlayer;
+function setMiniPlayerMode(enabled) {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const target = Boolean(enabled);
+  if (target === isMiniPlayer) {
+    mainWindow.webContents.send('miniplayer-state-changed', isMiniPlayer);
+    return isMiniPlayer;
+  }
+  isMiniPlayer = target;
 
   if (isMiniPlayer) {
     wasMaximizedBeforeMini = mainWindow.isMaximized();
@@ -430,13 +451,25 @@ function toggleMiniPlayer() {
       mainWindow.unmaximize();
     }
     normalBounds = mainWindow.getBounds();
+    const miniW = 400;
+    const miniH = 118;
+    let targetX = normalBounds.x + normalBounds.width - miniW - 20;
+    let targetY = normalBounds.y + normalBounds.height - miniH - 20;
+    try {
+      const display = screen.getDisplayMatching(normalBounds);
+      const wa = display && display.workArea;
+      if (wa) {
+        targetX = Math.max(wa.x + 12, Math.min(targetX, wa.x + wa.width - miniW - 12));
+        targetY = Math.max(wa.y + 12, Math.min(targetY, wa.y + wa.height - miniH - 12));
+      }
+    } catch {}
     mainWindow.setAlwaysOnTop(true, 'floating');
-    mainWindow.setMinimumSize(320, 110);
+    mainWindow.setMinimumSize(320, 100);
     mainWindow.setBounds({
-      width: 360,
-      height: 120,
-      x: normalBounds.x + normalBounds.width - 380,
-      y: normalBounds.y + normalBounds.height - 140
+      width: miniW,
+      height: miniH,
+      x: Math.round(targetX),
+      y: Math.round(targetY)
     });
   } else {
     mainWindow.setAlwaysOnTop(false);
@@ -453,7 +486,16 @@ function toggleMiniPlayer() {
   }
 
   mainWindow.webContents.send('miniplayer-state-changed', isMiniPlayer);
+  return isMiniPlayer;
 }
+
+function toggleMiniPlayer() {
+  return setMiniPlayerMode(!isMiniPlayer);
+}
+
+ipcMain.handle('window-set-mini-mode', (event, enabled) => {
+  return setMiniPlayerMode(enabled);
+});
 
 ipcMain.on('track-changed', (event, track) => {
   if (!track) return;
@@ -542,6 +584,12 @@ ipcMain.handle('set-config', (event, keyOrPayload, val) => {
     return true;
   }
   return false;
+});
+
+ipcMain.handle('get-discord-status', () => {
+  const enabled = config.get('discordRPC') !== false;
+  const connected = Boolean(enabled && discord && (discord.ready || discord.connected));
+  return { enabled, connected };
 });
 
 ipcMain.handle('update-discord-settings', (event, opts) => {
@@ -697,7 +745,7 @@ ipcMain.handle('probe-addon-source', async (event, url) => {
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(target, {
       method: 'GET',
-      headers: { 'Accept': 'application/json, text/plain, */*', 'User-Agent': 'Deja-BitChord-Sources/1.8.0' },
+      headers: { 'Accept': 'application/json, text/plain, */*', 'User-Agent': 'Deja-Sources/1.9.0' },
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -2219,10 +2267,10 @@ let updateDownloadAbortController = null;
 
 async function checkGitHubReleaseUpdate() {
   try {
-    const currentVersion = app.getVersion() || '1.8.0';
+    const currentVersion = app.getVersion() || '1.9.0';
     const reqHeaders = {
       'Accept': 'application/vnd.github+json',
-      'User-Agent': 'Deja-Desktop-Updater/1.8.0',
+      'User-Agent': 'Deja-Desktop-Updater/1.9.0',
       'Cache-Control': 'no-cache'
     };
     let candidateReleases = [];
@@ -2280,7 +2328,7 @@ async function checkGitHubReleaseUpdate() {
       notes: matchedRelease.body || ''
     };
   } catch (err) {
-    return { updateAvailable: false, currentVersion: app.getVersion() || '1.8.0', error: err.message };
+    return { updateAvailable: false, currentVersion: app.getVersion() || '1.9.0', error: err.message };
   }
 }
 
@@ -2316,7 +2364,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
     const candidateUrls = [
       downloadUrl,
       'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.exe',
-      'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.8.0.exe',
+      'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.9.0.exe',
       'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.2.3.exe'
     ].filter(Boolean);
 
@@ -2328,7 +2376,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
     for (const u of candidateUrls) {
       try {
         const attempt = await fetch(u, {
-          headers: { 'User-Agent': 'Deja-Desktop-Updater/1.8.0' },
+          headers: { 'User-Agent': 'Deja-Desktop-Updater/1.9.0' },
           signal: updateDownloadAbortController.signal
         });
         if (attempt && attempt.ok) {

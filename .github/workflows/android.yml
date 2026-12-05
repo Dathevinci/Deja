@@ -16,7 +16,7 @@ concurrency:
 
 jobs:
   build-android:
-    if: "!endsWith(github.ref_name, '-win') && !endsWith(github.ref_name, '-windows') && !endsWith(github.ref_name, '-desktop')"
+    if: "!endsWith(github.ref_name, '-win') && !endsWith(github.ref_name, '-windows') && !endsWith(github.ref_name, '-desktop') && github.ref_name != 'v1.9.0' && (github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || !contains(github.event.head_commit.message, '[windows-only]'))"
     runs-on: ubuntu-latest
 
     steps:
@@ -120,14 +120,24 @@ jobs:
           cat gh-step.log
         }
 
-        # Race-safe release create/edit (Release Deja Windows workflow runs concurrently on tag v1.8.0).
+        # Guard against hijacking --latest back to v1.8.0 when a newer Windows-only release (e.g. v1.9.0) is already latest.
+        CURRENT_LATEST=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo "")
+        LATEST_FLAG="--latest"
+        if [ -n "$CURRENT_LATEST" ] && [ "$CURRENT_LATEST" != "$RELEASE_TAG" ]; then
+          if [ "$(printf '%s\n%s\n' "$RELEASE_TAG" "$CURRENT_LATEST" | sort -V | tail -n 1)" = "$CURRENT_LATEST" ]; then
+            LATEST_FLAG=""
+            echo "Keeping existing newer release $CURRENT_LATEST as latest (will not demote to $RELEASE_TAG)."
+          fi
+        fi
+
+        # Race-safe release create/edit.
         if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-          run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest
+          run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG
         else
-          if ! gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest > gh-step.log 2>&1; then
+          if ! gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG > gh-step.log 2>&1; then
             sleep 3
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-              run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest
+              run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG
             else
               while IFS= read -r line; do
                 echo "::error::$line"
