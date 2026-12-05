@@ -13,6 +13,11 @@
  * - Full Media Key, System Tray & Discord Rich Presence Synchronization
  */
 
+// Synced "That's peak · 2026" recap engine (loaded via <script src="peak-recap.js"> in Electron, require() in Node tests)
+const PeakRecapEngine = (typeof window !== 'undefined' && window.DejaPeakRecap)
+  ? window.DejaPeakRecap
+  : (typeof require === 'function' ? (() => { try { return require('./peak-recap.js'); } catch { return null; } })() : null);
+
 // Helper to create stunning, high-resolution SVG album cover art data URIs with distinct palettes
 function createCoverArt(title, subtitle, c1, c2, c3, patternType = 'mesh') {
   const svg = `
@@ -1043,6 +1048,9 @@ function generateCpn() {
 }
 
 function sendFinalWatchtimePing() {
+  if (typeof flushPeakListeningProgress === 'function') {
+    flushPeakListeningProgress(true);
+  }
   const track = CATALOGUE_TRACKS[currentIndex];
   if (currentCpn && track && track.videoId) {
     const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
@@ -1570,10 +1578,16 @@ function bootDejaApp() {
   } catch {}
 
   updateSidebarPlaylistsUI(liveUserPlaylists);
+  if (typeof initPeakRecapController === 'function') {
+    initPeakRecapController();
+  }
   currentView = 'home';
   pushNavigation('home', false);
   renderCurrentView();
   fetchLiveYouTubeMusic();
+  if (typeof prefetchPeakRecap === 'function') {
+    prefetchPeakRecap(false);
+  }
 }
 
 if (typeof document !== 'undefined') {
@@ -1614,8 +1628,11 @@ function setupNavigation() {
     link.addEventListener('click', () => {
       const page = link.getAttribute('data-page');
       const playlist = link.getAttribute('data-playlist');
+      const action = link.getAttribute('data-action');
 
-      if (page) {
+      if (action === 'open-peak-recap') {
+        if (typeof openPeakRecap === 'function') openPeakRecap();
+      } else if (page) {
         navigateTo(page);
       } else if (playlist) {
         navigateToPlaylist(playlist);
@@ -3544,6 +3561,8 @@ function _renderHomeViewImpl(container) {
       ${signInBannerHTML}
     </div>
 
+    ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('home', false) : ''}
+
     ${isFetchingLive && !hasLiveShelves ? `
       <div style="font-size: 13px; color: var(--text-secondary); margin-bottom: 24px; display: flex; align-items: center; gap: 8px;">
         <span class="badge-dot" style="background: #FA2D48;"></span>
@@ -3557,6 +3576,9 @@ function _renderHomeViewImpl(container) {
   `;
 
   const recentsToggle = document.getElementById('bc-recents-layout-toggle');
+  if (typeof hydratePeakEntryBanners === 'function') {
+    hydratePeakEntryBanners(container);
+  }
   if (recentsToggle) {
     recentsToggle.onclick = () => {
       bcRecentsGridMode = !bcRecentsGridMode;
@@ -4412,6 +4434,9 @@ function renderLibraryView(container) {
         <span style="font-size: 12.5px; color: var(--text-secondary); font-weight: 600;">Sorted by ${escapeHTML(bcLibrarySortMode)}</span>
       </div>
 
+      <!-- That's peak · 2026 Entry Banner -->
+      ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('library', true) : ''}
+
       <!-- BitChord Your Replay Mesh Feature Card (LibraryScreen.kt) -->
       <div class="bc-replay-banner-card" id="bc-lib-replay-banner">
         <div>
@@ -4570,6 +4595,9 @@ function renderLibraryView(container) {
     </div>
   `;
 
+  if (typeof hydratePeakEntryBanners === 'function') {
+    hydratePeakEntryBanners(container);
+  }
   const replayBanner = document.getElementById('bc-lib-replay-banner');
   if (replayBanner) {
     replayBanner.onclick = () => navigateTo('replay');
@@ -6842,6 +6870,11 @@ function tick() {
     }
   }
 
+  // Real wall-clock local listening accumulator for "That's peak · 2026" (StoredBucket ms schema)
+  if (isPlaying && track && typeof recordLocalPlaybackTick === 'function') {
+    recordLocalPlaybackTick(track, currentTime);
+  }
+
   // 30s Periodic Watchtime Ping (BitChord PlaybackTracker.kt)
   const curSec = Math.floor(currentTime);
   if (currentCpn && track.videoId && isPlaying && (curSec - lastReportedWatchSeconds >= 30)) {
@@ -8914,6 +8947,35 @@ function setupEvents() {
 
   // Global Keyboard Shortcuts
   window.addEventListener('keydown', (e) => {
+    if (typeof isPeakRecapOpen !== 'undefined' && isPeakRecapOpen) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        closePeakRecap(false);
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        goToPeakSlide(peakCurrentSlide + 1, 'forward');
+        return;
+      }
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        goToPeakSlide(peakCurrentSlide - 1, 'back');
+        return;
+      }
+      if (e.code === 'Space') {
+        e.preventDefault();
+        togglePeakPause();
+        return;
+      }
+      if (e.key === 'm' || e.key === 'M') {
+        e.preventDefault();
+        togglePeakMute();
+        return;
+      }
+      return;
+    }
+
     if (e.key === 'Escape') {
       // 1. If options menu is open, pressing Escape closes the options menu first
       if (expOptionsDropdown && expOptionsDropdown.style.display !== 'none') {
@@ -8996,8 +9058,10 @@ function setupIPC() {
   if (api.onAuthChanged) {
     api.onAuthChanged(async (acc) => {
       updateAccountUI(acc);
+      if (typeof invalidatePeakRecapCache === 'function') invalidatePeakRecapCache();
       await fetchLiveYouTubeMusic(true);
       updateSidebarPlaylistsUI(liveUserPlaylists);
+      if (typeof prefetchPeakRecap === 'function') prefetchPeakRecap(true);
       renderCurrentView(); // Re-render current view immediately upon auth change
     });
   }
@@ -10229,6 +10293,12 @@ function importBitChordBackupData(rawJson) {
       return false;
     }
 
+    const acceptedApps = new Set(['bitchord', 'deja', 'Deja']);
+    if (typeof data.app === 'string' && data.app.trim() && !acceptedApps.has(data.app.trim()) && !acceptedApps.has(data.app.trim().toLowerCase())) {
+      lastImportBackupStatus = 'Invalid backup JSON file.';
+      return false;
+    }
+
     const incomingSettings = (data.settings && typeof data.settings === 'object' && !Array.isArray(data.settings))
       ? data.settings
       : ((data.bitchordSettings && typeof data.bitchordSettings === 'object' && !Array.isArray(data.bitchordSettings))
@@ -10236,9 +10306,10 @@ function importBitChordBackupData(rawJson) {
         : null);
     const hasPlaylists = Array.isArray(data.customPlaylists);
     const hasLoved = Array.isArray(data.lovedTrackIds);
+    const hasListening = Array.isArray(data.listening);
     const hasHistory = Array.isArray(data.months) || Array.isArray(data.history);
 
-    if (!incomingSettings && !hasPlaylists && !hasLoved && !hasHistory) {
+    if (!incomingSettings && !hasPlaylists && !hasLoved && !hasListening && !hasHistory) {
       lastImportBackupStatus = 'Invalid backup JSON file.';
       return false;
     }
@@ -10318,6 +10389,10 @@ function importBitChordBackupData(rawJson) {
       data.lovedTrackIds.forEach(id => {
         if (id !== null && id !== undefined) lovedTrackIds.add(id);
       });
+    }
+
+    if (hasListening && typeof importPeakListeningBuckets === 'function') {
+      importPeakListeningBuckets(data.listening);
     }
 
     lastImportBackupStatus = 'Backup imported and restored successfully!';
@@ -11015,8 +11090,21 @@ function renderSettingsView(container) {
 
   // Group 8: Your Data
   const g8Rows = [];
-  if (matches('Replay', 'stats', 'history', 'wrapped', 'your data', 'genres')) {
+  if (matches('Replay', 'stats', 'history', 'recap', 'peak', 'thats peak', '2026', 'your data', 'genres')) {
     g8Rows.push(`
+      <div class="bitchord-settings-row" data-setting-action="open-peak-recap">
+        <div class="bitchord-settings-icon" style="color: var(--peak-key, #968EF1);">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+        </div>
+        <div class="bitchord-settings-text">
+          <div class="bitchord-settings-row-title">That's peak · 2026</div>
+          <div class="bitchord-settings-row-sub">Interactive year-in-review story synced with YouTube Music &amp; Android</div>
+        </div>
+        <div class="bitchord-settings-trailing">
+          <span>Open Story</span>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="9 18 15 12 9 6"/></svg>
+        </div>
+      </div>
       <div class="bitchord-settings-row" data-setting-action="open-replay">
         <div class="bitchord-settings-icon">
           <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg>
@@ -11195,9 +11283,9 @@ function renderSettingsView(container) {
         </div>
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title">App Updates &amp; Version</div>
-          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.6.3 — Click to check &amp; install updates in-app</div>
+          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.8.0 — Click to check &amp; install updates in-app</div>
         </div>
-        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.6.3</span>
+        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.8.0</span>
       </div>
     `);
   }
@@ -11226,7 +11314,7 @@ function renderSettingsView(container) {
 
       <div class="bitchord-settings-colophon">
         <div>
-          <strong>deja 1.6.3</strong>
+          <strong>deja 1.8.0</strong>
           <a href="https://github.com/Dathevinci/Deja" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Dathevinci" target="_blank" rel="noopener noreferrer">Developer</a>
           <a href="https://dathevinci.github.io/Deja/" target="_blank" rel="noopener noreferrer">Website</a>
@@ -11386,6 +11474,8 @@ function renderSettingsView(container) {
       } else if (act === 'open-pipeline') {
         const pM = getEl('pipeline-modal');
         if (pM) pM.style.display = 'flex';
+      } else if (act === 'open-peak-recap') {
+        if (typeof openPeakRecap === 'function') openPeakRecap();
       } else if (act === 'open-replay') {
         currentView = 'replay';
         pushNavigation('replay');
@@ -11407,12 +11497,15 @@ function renderSettingsView(container) {
         try {
           const payload = {
             app: 'Deja',
-            version: '1.6.3',
+            schemaVersion: 1,
+            version: 1,
+            versionName: '1.8.0',
             exportedAt: new Date().toISOString(),
             settings: bitchordSettings,
             customPlaylists,
             lovedTrackIds: Array.from(lovedTrackIds),
-            likedSongsCount: liveLikedSongs.length
+            likedSongsCount: liveLikedSongs.length,
+            listening: typeof exportPeakListeningBackup === 'function' ? exportPeakListeningBackup() : []
           };
           const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
@@ -11462,11 +11555,11 @@ function renderSettingsView(container) {
               if (badge) badge.textContent = `Update v${info.latestVersion}`;
               openBitChordUpdateDialog(info);
             } else {
-              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.6.3'}).`;
+              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.8.0'}).`;
               if (badge) badge.textContent = 'Up to Date';
             }
           }).catch(() => {
-            if (sub) sub.textContent = 'Deja v1.6.3 is up to date.';
+            if (sub) sub.textContent = 'Deja v1.8.0 is up to date.';
           });
         }
       }
@@ -11476,34 +11569,36 @@ function renderSettingsView(container) {
 
 function renderReplayView(container) {
   if (!container) return;
-  const allPool = (Array.isArray(liveLikedSongs) && liveLikedSongs.length > 0)
-    ? liveLikedSongs
-    : (typeof liveHistoryTracks !== 'undefined' && Array.isArray(liveHistoryTracks) && liveHistoryTracks.length > 0 ? liveHistoryTracks : CATALOGUE_TRACKS);
+  const snap = (typeof getPeakRecapSnapshot === 'function') ? getPeakRecapSnapshot() : null;
+  const fallbackPool = (Array.isArray(liveHistorySongs) && liveHistorySongs.length > 0)
+    ? liveHistorySongs
+    : (Array.isArray(liveLikedSongs) && liveLikedSongs.length > 0 ? liveLikedSongs : CATALOGUE_TRACKS);
+  const allPool = (snap && Array.isArray(snap.allRankedSongs) && snap.allRankedSongs.length > 0)
+    ? snap.allRankedSongs
+    : fallbackPool;
 
-  const topTrack = allPool[0] || CATALOGUE_TRACKS[0];
-  const topArtist = topTrack?.artist || 'The Weeknd';
-  const topAlbum = (topTrack?.album && topTrack.album !== 'YouTube Music') ? topTrack.album : 'After Hours';
-  const totalMinutes = Math.max(1420, allPool.length * 42);
-  const totalHours = Math.round(totalMinutes / 60);
+  const topTrack = snap?.topSong || allPool[0] || CATALOGUE_TRACKS[0];
+  const topArtist = snap?.topArtist?.name || topTrack?.artist || 'No artist yet';
+  const topAlbum = snap?.topAlbum?.title || ((topTrack?.album && topTrack.album !== 'YouTube Music') ? topTrack.album : 'Singles & Mixes');
+  const totalMinutes = snap ? snap.totalMinutes : 0;
+  const totalHours = snap ? snap.totalHours : Math.floor(totalMinutes / 60);
+  const sourceCaption = snap?.sourceLabel || 'Play tracks or sign in to YouTube Music';
   const listenerName = (liveAccount && liveAccount.isLoggedIn && liveAccount.name) ? liveAccount.name.toUpperCase() : 'DEJA LISTENER';
 
-  const genreCounts = {};
-  allPool.forEach(t => {
-    const g = t.genre || 'Alt Pop / R&B';
-    genreCounts[g] = (genreCounts[g] || 0) + 1;
-  });
-  const topGenres = Object.keys(genreCounts).length > 0
-    ? Object.keys(genreCounts).slice(0, 6)
-    : ['Synthwave', 'Alternative R&B', 'Indie Pop', 'Electronic', 'Hip-Hop'];
+  const topGenres = (snap && Array.isArray(snap.topGenres) && snap.topGenres.length > 0)
+    ? snap.topGenres
+    : [];
 
   container.innerHTML = `
     <div class="bitchord-settings-screen">
       <div style="display:flex; align-items:center; justify-content:space-between; margin-bottom: 18px;">
         <div>
           <h1 class="bitchord-settings-title" style="margin-bottom:4px;">Replay</h1>
-          <p style="color:var(--text-secondary); font-size:14px; margin:0 0 0 4px;">Your listening history turns into a live stats reel: minutes streamed, top artists, tracks and albums.</p>
+          <p style="color:var(--text-secondary); font-size:14px; margin:0 0 0 4px;">${escapeHTML(sourceCaption)}</p>
         </div>
       </div>
+
+      ${typeof buildPeakEntryBannerHTML === 'function' ? buildPeakEntryBannerHTML('replay', true) : ''}
 
       <div class="bitchord-replay-grid">
         <div class="bitchord-replay-card purple">
@@ -11512,13 +11607,13 @@ function renderReplayView(container) {
             <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
           </div>
           <div>
-            <div class="bitchord-replay-main-val">${totalMinutes.toLocaleString()}</div>
+            <div class="bitchord-replay-main-val">${totalMinutes.toLocaleString('en-US')}</div>
             <div class="bitchord-replay-main-label">MINUTES LISTENED</div>
           </div>
           <div class="bitchord-replay-bottom">
             <div>
               <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>≈ ${totalHours} hrs · ${allPool.length} library tracks</div>
+              <div>${totalHours.toLocaleString('en-US')} hrs &middot; ${snap ? snap.distinctSongs : allPool.length} tracks</div>
             </div>
             <div style="text-align:right;">
               <div style="font-size:9px; opacity:0.7;">YEAR</div>
@@ -11539,7 +11634,7 @@ function renderReplayView(container) {
           <div class="bitchord-replay-bottom">
             <div>
               <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>Most streamed artist in rotation</div>
+              <div>${snap?.topArtist ? `${snap.topArtist.plays.toLocaleString('en-US')} plays · ${snap.topArtist.minutes.toLocaleString('en-US')} min` : 'Most streamed artist in rotation'}</div>
             </div>
             <div style="text-align:right;">
               <div style="font-size:9px; opacity:0.7;">RANK</div>
@@ -11554,13 +11649,13 @@ function renderReplayView(container) {
             <img src="../../assets/icon.png" alt="Deja" class="bitchord-replay-logo" />
           </div>
           <div>
-            <div class="bitchord-replay-main-val">${escapeHTML(topTrack?.title || 'Starboy')}</div>
+            <div class="bitchord-replay-main-val">${escapeHTML(topTrack?.title || 'No track yet')}</div>
             <div class="bitchord-replay-main-label">TOP TRACK</div>
           </div>
           <div class="bitchord-replay-bottom">
             <div>
               <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>${escapeHTML(topArtist)}</div>
+              <div>${escapeHTML(topTrack?.artist || topArtist)}</div>
             </div>
             <div style="text-align:right;">
               <div style="font-size:9px; opacity:0.7;">RANK</div>
@@ -11581,7 +11676,7 @@ function renderReplayView(container) {
           <div class="bitchord-replay-bottom">
             <div>
               <div style="font-weight:700; letter-spacing:0.06em;">${escapeHTML(listenerName)}</div>
-              <div>Heavy rotation collection</div>
+              <div>${snap?.topAlbum ? `${snap.topAlbum.plays.toLocaleString('en-US')} plays` : 'Heavy rotation collection'}</div>
             </div>
             <div style="text-align:right;">
               <div style="font-size:9px; opacity:0.7;">RANK</div>
@@ -11596,9 +11691,11 @@ function renderReplayView(container) {
           <span class="section-title">Top Genres</span>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:22px;" id="replay-top-genres">
-          ${topGenres.map((g, i) => `
+          ${topGenres.length > 0 ? topGenres.map((g, i) => `
             <span class="bitchord-settings-badge ${i === 0 ? 'green' : ''}" style="padding:6px 14px; font-size:12.5px;">#${i + 1} ${escapeHTML(g)}</span>
-          `).join('')}
+          `).join('') : `
+            <span style="font-size:13px; color:var(--text-secondary);">Listening across ${snap ? snap.distinctArtists : 0} artists · sync YouTube Music Recap for genre tags</span>
+          `}
         </div>
       ` : ''}
 
@@ -11616,7 +11713,7 @@ function renderReplayView(container) {
             </div>
             <div class="bitchord-song-row-meta">
               <div class="bitchord-song-row-title">${escapeHTML(s.title)}</div>
-              <div class="bitchord-song-row-sub">${escapeHTML(s.artist || 'YouTube Music')}</div>
+              <div class="bitchord-song-row-sub">${escapeHTML(s.artist || 'YouTube Music')}${s.effectivePlays ? ` · ${s.effectivePlays.toLocaleString('en-US')} plays` : ''}</div>
             </div>
             <div class="bitchord-song-row-right">
               <span class="bitchord-song-row-dur">#${idx + 1}</span>
@@ -11626,6 +11723,10 @@ function renderReplayView(container) {
       </div>
     </div>
   `;
+
+  if (typeof hydratePeakEntryBanners === 'function') {
+    hydratePeakEntryBanners(container);
+  }
 
   const replayTracks = allPool.slice(0, 12);
   container.querySelectorAll('[data-replay-idx]').forEach(row => {
@@ -12202,7 +12303,7 @@ function handleBitChordUpdateProgress(prog) {
   const primaryBtn = document.getElementById('bitchord-update-btn-primary');
   const secondaryBtn = document.getElementById('bitchord-update-btn-secondary');
   const errEl = document.getElementById('bitchord-update-error');
-  const ver = latestPendingUpdateInfo?.latestVersion || '1.6.3';
+  const ver = latestPendingUpdateInfo?.latestVersion || '1.8.0';
 
   if (prog.state === 'downloading') {
     isUpdateDownloading = true;
@@ -12545,6 +12646,1582 @@ if (typeof document !== 'undefined') {
   }
 }
 
+// ============================================================================
+// Synced "That's peak · 2026" Listening Accumulator & Story Theatre Controller
+// ============================================================================
+let peakLocalBuckets = PeakRecapEngine ? PeakRecapEngine.loadLocalListeningBuckets() : [];
+let peakRemoteData = null;
+let peakRemoteFetchedAt = 0;
+let peakFetchInFlight = null;
+let peakCachedSnapshot = null;
+let peakPromptTimer = null;
+
+// Wall-clock local playback accumulator (StoredBucket ms schema)
+let peakActiveTrackKey = '';
+let peakActiveTrackObj = null;
+let peakLastWallMs = 0;
+let peakSessionTrackMs = 0;
+let peakSessionPlayCounted = false;
+let peakDirtySaveMs = 0;
+
+// Story overlay runtime state
+let isPeakRecapOpen = false;
+let isPeakPreviewPlaying = false;
+let peakCurrentSlide = 0;
+let peakActiveSnapshot = null;
+let peakIsPaused = false;
+let peakHoldPaused = false;
+let peakAudioMuted = false;
+let peakDisableAutoAdvance = false;
+let peakDisableAudioPreview = false;
+let peakSelectedArtistIdx = 0;
+let peakCardFlipped = false;
+let peakActiveGenreIdx = 0;
+let peakSavedPlayback = null;
+let peakFieldRaf = 0;
+let peakGrainTimer = null;
+let peakProgressRaf = 0;
+let peakSlideStartedAt = 0;
+let peakSlideElapsedMs = 0;
+let peakCountRaf = 0;
+let peakHoldTimer = null;
+let peakSuppressNextTap = false;
+let peakControlsBound = false;
+let peakCurrentPreviewVideoId = '';
+
+function recordLocalPlaybackTick(track, _positionSec) {
+  if (!PeakRecapEngine || !track || isPeakPreviewPlaying) return;
+  const now = Date.now();
+  const key = String(track.videoId || track.id || `${track.title || ''}|${track.artist || ''}`);
+  if (key !== peakActiveTrackKey) {
+    flushPeakListeningProgress(false);
+    peakActiveTrackKey = key;
+    peakActiveTrackObj = track;
+    peakLastWallMs = now;
+    peakSessionTrackMs = 0;
+    peakSessionPlayCounted = false;
+    return;
+  }
+  const rawDelta = now - (peakLastWallMs || now);
+  peakLastWallMs = now;
+  if (rawDelta <= 0) return;
+  const step = Math.min(PeakRecapEngine.MAX_STEP_MS, rawDelta);
+  peakSessionTrackMs += step;
+  const durMs = (Number(track.duration) > 0 && !track._durationUnverified) ? Number(track.duration) * 1000 : 0;
+  const playThreshold = durMs > 0 ? Math.min(PeakRecapEngine.MIN_PLAY_COUNT_MS, Math.round(durMs * 0.5)) : PeakRecapEngine.MIN_PLAY_COUNT_MS;
+  const shouldCountPlay = !peakSessionPlayCounted && peakSessionTrackMs >= Math.max(8000, playThreshold);
+  if (shouldCountPlay) peakSessionPlayCounted = true;
+
+  peakLocalBuckets = PeakRecapEngine.recordListeningSample(peakLocalBuckets, track, step, {
+    countPlay: shouldCountPlay,
+    nowMs: now
+  });
+  peakDirtySaveMs += step;
+  peakCachedSnapshot = null;
+  if (peakDirtySaveMs >= 5000 || shouldCountPlay) {
+    PeakRecapEngine.saveLocalListeningBuckets(peakLocalBuckets);
+    peakDirtySaveMs = 0;
+  }
+}
+
+function recordLocalPlaybackDelta(track, deltaMs, opts) {
+  if (!PeakRecapEngine || !track) return peakLocalBuckets;
+  peakLocalBuckets = PeakRecapEngine.recordListeningSample(peakLocalBuckets, track, deltaMs, opts);
+  PeakRecapEngine.saveLocalListeningBuckets(peakLocalBuckets);
+  peakCachedSnapshot = null;
+  return peakLocalBuckets;
+}
+
+function flushPeakListeningProgress(trackCompleted) {
+  if (!PeakRecapEngine) return;
+  if (trackCompleted && peakActiveTrackObj && !isPeakPreviewPlaying && !peakSessionPlayCounted) {
+    const durMs = (Number(peakActiveTrackObj.duration) > 0 && !peakActiveTrackObj._durationUnverified)
+      ? Math.round(Number(peakActiveTrackObj.duration) * 1000)
+      : PeakRecapEngine.DEFAULT_TRACK_MS;
+    const missingMs = Math.max(0, Math.min(durMs, durMs - peakSessionTrackMs));
+    peakLocalBuckets = PeakRecapEngine.recordListeningSample(
+      peakLocalBuckets,
+      peakActiveTrackObj,
+      peakSessionTrackMs >= 5000 ? 0 : missingMs,
+      { countPlay: true, unclamped: true }
+    );
+    peakSessionPlayCounted = true;
+    peakDirtySaveMs = 5000;
+  }
+  if (peakDirtySaveMs > 0) {
+    PeakRecapEngine.saveLocalListeningBuckets(peakLocalBuckets);
+    peakDirtySaveMs = 0;
+    peakCachedSnapshot = null;
+  }
+  if (trackCompleted) {
+    peakActiveTrackKey = '';
+    peakActiveTrackObj = null;
+    peakLastWallMs = 0;
+    peakSessionTrackMs = 0;
+    peakSessionPlayCounted = false;
+  }
+}
+
+function exportPeakListeningBackup() {
+  if (!PeakRecapEngine) return [];
+  return PeakRecapEngine.exportListeningBucketsForBackup(peakLocalBuckets);
+}
+
+function importPeakListeningBuckets(incomingBuckets) {
+  if (!PeakRecapEngine || !Array.isArray(incomingBuckets)) return false;
+  peakLocalBuckets = PeakRecapEngine.mergeListeningBuckets(peakLocalBuckets, incomingBuckets);
+  PeakRecapEngine.saveLocalListeningBuckets(peakLocalBuckets);
+  peakCachedSnapshot = null;
+  applyPeakAccentToChrome();
+  return true;
+}
+
+function invalidatePeakRecapCache() {
+  peakRemoteData = null;
+  peakRemoteFetchedAt = 0;
+  peakCachedSnapshot = null;
+  try {
+    if (typeof localStorage !== 'undefined' && PeakRecapEngine) {
+      localStorage.removeItem(PeakRecapEngine.RECAP_CACHE_KEY);
+    }
+  } catch {}
+}
+
+function loadPeakRemoteCache() {
+  if (!PeakRecapEngine || typeof localStorage === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(PeakRecapEngine.RECAP_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    const age = Date.now() - (Number(parsed.fetchedAt) || 0);
+    const hasSignal = Boolean(
+      parsed.officialRecapMinutes ||
+      (Array.isArray(parsed.historyOccurrences) && parsed.historyOccurrences.length > 0) ||
+      (Array.isArray(parsed.recapSongs) && parsed.recapSongs.length > 0) ||
+      (Array.isArray(parsed.likedSongs) && parsed.likedSongs.length > 0)
+    );
+    // Never keep empty signed-in cache longer than 30s (prevents 1-2 min stuck cache!)
+    const maxAge = hasSignal ? 6 * 60 * 60 * 1000 : 30 * 1000;
+    if (age > maxAge) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function savePeakRemoteCache(data) {
+  if (!PeakRecapEngine || typeof localStorage === 'undefined' || !data) return;
+  try {
+    const hasSignal = Boolean(
+      data.officialRecapMinutes ||
+      (Array.isArray(data.historyOccurrences) && data.historyOccurrences.length > 0) ||
+      (Array.isArray(data.recapSongs) && data.recapSongs.length > 0) ||
+      (Array.isArray(data.likedSongs) && data.likedSongs.length > 0)
+    );
+    if (!hasSignal && data.isLoggedIn) return;
+    const compact = {
+      isLoggedIn: Boolean(data.isLoggedIn),
+      fetchedAt: data.fetchedAt || Date.now(),
+      officialRecapMinutes: data.officialRecapMinutes ?? null,
+      historyOccurrences: (data.historyOccurrences || []).slice(0, 1200).map(s => ({
+        videoId: s.videoId, title: s.title, artist: s.artist, album: s.album || '', cover: s.cover || '', durationMs: s.durationMs || 0
+      })),
+      recapSongs: (data.recapSongs || []).slice(0, 180).map(s => ({
+        videoId: s.videoId, title: s.title, artist: s.artist, album: s.album || '', cover: s.cover || '', durationMs: s.durationMs || 0, weight: s.weight || 1
+      })),
+      recapArtists: (data.recapArtists || []).slice(0, 20),
+      recapGenres: (data.recapGenres || []).slice(0, 10),
+      likedSongs: (data.likedSongs || []).slice(0, 500).map(s => ({
+        videoId: s.videoId, title: s.title, artist: s.artist, album: s.album || '', cover: s.cover || '', durationMs: s.durationMs || 0
+      })),
+      homeSupplementSongs: (data.homeSupplementSongs || []).slice(0, 80).map(s => ({
+        videoId: s.videoId, title: s.title, artist: s.artist, album: s.album || '', cover: s.cover || '', durationMs: s.durationMs || 0, fromRecapShelf: Boolean(s.fromRecapShelf)
+      })),
+      historyPagesFetched: Number(data.historyPagesFetched) || 0,
+      account: data.account ? {
+        isLoggedIn: Boolean(data.account.isLoggedIn),
+        name: data.account.name || '',
+        email: data.account.email || '',
+        handle: data.account.handle || ''
+      } : { isLoggedIn: Boolean(data.isLoggedIn) }
+    };
+    localStorage.setItem(PeakRecapEngine.RECAP_CACHE_KEY, JSON.stringify(compact));
+  } catch {}
+}
+
+function getPeakRecapSnapshot(opts) {
+  if (!PeakRecapEngine) return null;
+  if (opts && opts.snapshotOverride) return opts.snapshotOverride;
+  if (!peakRemoteData) {
+    const cached = loadPeakRemoteCache();
+    if (cached) {
+      peakRemoteData = cached;
+      peakRemoteFetchedAt = cached.fetchedAt || Date.now();
+    }
+  }
+  const snap = PeakRecapEngine.buildYearRecapSnapshot({
+    localBuckets: peakLocalBuckets,
+    remoteData: peakRemoteData,
+    account: liveAccount,
+    fallbackHistorySongs: Array.isArray(liveHistorySongs) ? liveHistorySongs : [],
+    fallbackLikedSongs: Array.isArray(liveLikedSongs) ? liveLikedSongs : [],
+    year: PeakRecapEngine.RECAP_YEAR
+  });
+  peakCachedSnapshot = snap;
+  return snap;
+}
+
+function applyPeakAccentToChrome(snapArg) {
+  if (typeof document === 'undefined' || !PeakRecapEngine) return;
+  const snap = snapArg || peakCachedSnapshot || getPeakRecapSnapshot();
+  if (!snap) return;
+  const themeId = snap.signatureTheme || 'lilac';
+  const sidebarLink = document.getElementById('sidebar-link-peak');
+  if (sidebarLink && typeof sidebarLink.setAttribute === 'function') {
+    sidebarLink.setAttribute('data-peak-theme', themeId);
+  }
+  const promptEl = document.getElementById('peak-reveal-prompt');
+  if (promptEl && typeof promptEl.setAttribute === 'function') {
+    promptEl.setAttribute('data-peak-theme', themeId);
+  }
+}
+
+async function prefetchPeakRecap(forceRefresh = false) {
+  if (!PeakRecapEngine) return null;
+  const api = typeof window !== 'undefined' ? (window.dejaAPI || window.sonoraAPI) : null;
+  if (!api || typeof api.getYearRecap !== 'function') {
+    const snap = getPeakRecapSnapshot();
+    applyPeakAccentToChrome(snap);
+    return snap;
+  }
+
+  const currentSnap = getPeakRecapSnapshot();
+  const age = Date.now() - peakRemoteFetchedAt;
+  const shouldReuse = !forceRefresh && peakRemoteData && (
+    (!currentSnap?.needsRemoteRetry && age < 15 * 60 * 1000) ||
+    (currentSnap?.needsRemoteRetry && age < 30 * 1000)
+  );
+  if (shouldReuse) {
+    applyPeakAccentToChrome(currentSnap);
+    return currentSnap;
+  }
+
+  if (peakFetchInFlight && !forceRefresh) {
+    return peakFetchInFlight;
+  }
+
+  peakFetchInFlight = (async () => {
+    try {
+      const data = await api.getYearRecap({ forceRefresh: Boolean(forceRefresh) });
+      if (data && typeof data === 'object') {
+        const hasSignal = Boolean(
+          data.officialRecapMinutes ||
+          (Array.isArray(data.historyOccurrences) && data.historyOccurrences.length > 0) ||
+          (Array.isArray(data.recapSongs) && data.recapSongs.length > 0) ||
+          (Array.isArray(data.likedSongs) && data.likedSongs.length > 0)
+        );
+        const prevHasSignal = Boolean(
+          peakRemoteData && (
+            peakRemoteData.officialRecapMinutes ||
+            (Array.isArray(peakRemoteData.historyOccurrences) && peakRemoteData.historyOccurrences.length > 0) ||
+            (Array.isArray(peakRemoteData.recapSongs) && peakRemoteData.recapSongs.length > 0) ||
+            (Array.isArray(peakRemoteData.likedSongs) && peakRemoteData.likedSongs.length > 0)
+          )
+        );
+        // Never overwrite a valid remote recap snapshot with a transient empty/error response while signed in
+        if (hasSignal || !prevHasSignal || (!data.isLoggedIn && !liveAccount?.isLoggedIn)) {
+          peakRemoteData = data;
+          peakRemoteFetchedAt = Date.now();
+          savePeakRemoteCache(data);
+          peakCachedSnapshot = null;
+        }
+      }
+      const nextSnap = getPeakRecapSnapshot();
+      applyPeakAccentToChrome(nextSnap);
+      if (typeof document !== 'undefined' && (currentView === 'home' || currentView === 'listen-now' || currentView === 'library' || currentView === 'replay')) {
+        renderCurrentView();
+      }
+      maybeShowPeakRevealPrompt(nextSnap);
+      return nextSnap;
+    } catch {
+      return getPeakRecapSnapshot();
+    } finally {
+      peakFetchInFlight = null;
+    }
+  })();
+
+  return peakFetchInFlight;
+}
+
+function buildPeakEntryBannerHTML(placement = 'home', compact = false) {
+  if (!PeakRecapEngine) return '';
+  const snap = getPeakRecapSnapshot();
+  const themeId = snap?.signatureTheme || 'lilac';
+  const hasStats = snap && !snap.isStarter && snap.totalMinutes > 0;
+  const minsStr = hasStats ? PeakRecapEngine.formatCommaNumber(snap.totalMinutes) : '';
+  const hrsStr = hasStats ? PeakRecapEngine.formatCommaNumber(snap.totalHours) : '';
+  const topArtName = snap?.topArtist?.name || '';
+  const subtitleHTML = hasStats
+    ? `<strong>${escapeHTML(minsStr)} min</strong>${snap.totalHours > 0 ? ` (${escapeHTML(hrsStr)} hrs)` : ''}${topArtName ? ` &middot; #1 <strong>${escapeHTML(topArtName)}</strong>` : ''}`
+    : (snap?.isSignedIn
+      ? 'Syncing your YouTube Music year in review'
+      : 'Your 2026 listening story, synced across Android and PC');
+  const thumbs = (snap?.collageCovers || []).slice(0, 3);
+  const bannerId = `peak-entry-banner-${placement}`;
+
+  return `
+    <div class="peak-entry-banner ${compact ? 'peak-entry-banner--compact' : ''}" id="${bannerId}" data-peak-entry="true" data-peak-theme="${escapeHTML(themeId)}" role="button" tabindex="0" aria-label="Open That's peak 2026 story">
+      <canvas class="peak-entry-banner__art" data-peak-banner-canvas="${escapeHTML(themeId)}" data-peak-phase="${Number(snap?.fieldPhaseSec || 0).toFixed(2)}"></canvas>
+      <div class="peak-entry-banner__grain"></div>
+      <div class="peak-entry-banner__scrim"></div>
+      <div class="peak-entry-banner__left">
+        <div class="peak-entry-foil-pack" aria-hidden="true">
+          <div class="peak-entry-foil-pack__year">20<br>26</div>
+          <div class="peak-entry-foil-pack__tag">PEAK</div>
+        </div>
+        <div class="peak-entry-banner__copy">
+          <div class="peak-entry-banner__eyebrow">2026 &middot; ${escapeHTML(hasStats ? snap.sourceLabel : 'Year in music')}</div>
+          <h2 class="peak-entry-banner__title">That's peak</h2>
+          <div class="peak-entry-banner__sub">${subtitleHTML}</div>
+        </div>
+      </div>
+      <div class="peak-entry-banner__right">
+        ${thumbs.length > 0 ? `
+          <div class="peak-entry-banner__thumbs" aria-hidden="true">
+            ${thumbs.map(u => `<img class="peak-entry-banner__thumb" src="${escapeHTML(u)}" alt="" onerror="this.style.display='none'">`).join('')}
+          </div>
+        ` : ''}
+        <button type="button" class="peak-entry-banner__cta" data-peak-open-btn="true">Open story &rarr;</button>
+      </div>
+    </div>
+  `;
+}
+
+function hydratePeakEntryBanners(container) {
+  if (!PeakRecapEngine || !container || typeof container.querySelectorAll !== 'function') return;
+  const grainUrl = PeakRecapEngine.getGrainDataUrl();
+  container.querySelectorAll('[data-peak-entry="true"]').forEach(el => {
+    const themeId = el.getAttribute('data-peak-theme') || 'lilac';
+    const canvas = typeof el.querySelector === 'function' ? el.querySelector('canvas[data-peak-banner-canvas]') : null;
+    if (canvas) {
+      const phase = parseFloat(canvas.getAttribute('data-peak-phase') || '0') || 0;
+      PeakRecapEngine.renderFieldArtFrame(canvas, 'banner', themeId, phase, 96);
+    }
+    const grain = typeof el.querySelector === 'function' ? el.querySelector('.peak-entry-banner__grain') : null;
+    if (grain && grainUrl) {
+      grain.style.backgroundImage = `url(${grainUrl})`;
+    }
+    el.onclick = () => openPeakRecap();
+    el.onkeydown = (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        openPeakRecap();
+      }
+    };
+  });
+}
+
+function markPeakRecapSeen() {
+  try {
+    if (typeof localStorage !== 'undefined' && PeakRecapEngine) {
+      localStorage.setItem(PeakRecapEngine.RECAP_SEEN_KEY, '1');
+    }
+  } catch {}
+}
+
+function dismissPeakRevealPrompt() {
+  markPeakRecapSeen();
+  if (typeof document === 'undefined') return;
+  const promptEl = document.getElementById('peak-reveal-prompt');
+  if (promptEl && promptEl.classList) {
+    promptEl.classList.remove('is-visible');
+  }
+}
+
+function maybeShowPeakRevealPrompt(snapArg) {
+  if (typeof document === 'undefined' || !PeakRecapEngine || isPeakRecapOpen) return;
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(PeakRecapEngine.RECAP_SEEN_KEY) === '1') {
+      return;
+    }
+  } catch {}
+  const snap = snapArg || getPeakRecapSnapshot();
+  if (!snap || snap.isStarter || snap.totalMinutes <= 0) return;
+
+  const promptEl = document.getElementById('peak-reveal-prompt');
+  if (!promptEl) return;
+  promptEl.setAttribute('data-peak-theme', snap.signatureTheme || 'lilac');
+  const bodyEl = document.getElementById('peak-reveal-body');
+  if (bodyEl) {
+    bodyEl.textContent = `${PeakRecapEngine.formatCommaNumber(snap.totalMinutes)} minutes listened across ${snap.distinctArtists} artists.`;
+  }
+  if (peakPromptTimer) clearTimeout(peakPromptTimer);
+  peakPromptTimer = setTimeout(() => {
+    if (!isPeakRecapOpen && promptEl && promptEl.classList) {
+      promptEl.classList.add('is-visible');
+    }
+  }, 1600);
+}
+
+function updatePeakStageScale() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const frame = document.getElementById('peak-stage-frame');
+  if (!frame || !frame.style) return;
+  const vw = window.innerWidth || 1260;
+  const vh = window.innerHeight || 800;
+  const isNarrow = vw <= 560;
+  const availW = isNarrow ? vw : Math.max(280, vw - 168);
+  const availH = isNarrow ? vh : Math.max(420, vh - 44);
+  const scale = Math.max(0.45, Math.min(availW / 402, availH / 874));
+  frame.style.setProperty('--peak-scale', scale.toFixed(4));
+}
+
+function initPeakRecapController() {
+  if (typeof document === 'undefined' || peakControlsBound) return;
+  peakControlsBound = true;
+
+  const btnClose = document.getElementById('peak-btn-close');
+  if (btnClose) btnClose.onclick = (e) => { e.stopPropagation(); closePeakRecap(false); };
+
+  const btnMute = document.getElementById('peak-btn-mute');
+  if (btnMute) btnMute.onclick = (e) => { e.stopPropagation(); togglePeakMute(); };
+
+  const btnPrev = document.getElementById('peak-nav-prev');
+  if (btnPrev) btnPrev.onclick = () => goToPeakSlide(peakCurrentSlide - 1, 'back');
+
+  const btnNext = document.getElementById('peak-nav-next');
+  if (btnNext) btnNext.onclick = () => goToPeakSlide(peakCurrentSlide + 1, 'forward');
+
+  const promptClose = document.getElementById('peak-reveal-close');
+  const promptLater = document.getElementById('peak-reveal-later');
+  const promptOpen = document.getElementById('peak-reveal-open');
+  if (promptClose) promptClose.onclick = () => dismissPeakRevealPrompt();
+  if (promptLater) promptLater.onclick = () => dismissPeakRevealPrompt();
+  if (promptOpen) promptOpen.onclick = () => { dismissPeakRevealPrompt(); openPeakRecap(); };
+
+  const stageLogical = document.getElementById('peak-stage-logical');
+  if (stageLogical && typeof stageLogical.addEventListener === 'function') {
+    const isInteractiveTarget = (target) => {
+      if (!target || typeof target.closest !== 'function') return false;
+      return Boolean(target.closest('button, .peak-card, .peak-ranklist li, .peak-tracklist li, .peak-chip, .peak-topbar'));
+    };
+
+    stageLogical.addEventListener('pointerdown', (e) => {
+      if (!isPeakRecapOpen || e.button > 0 || isInteractiveTarget(e.target)) return;
+      if (peakHoldTimer) clearTimeout(peakHoldTimer);
+      peakSuppressNextTap = false;
+      peakHoldTimer = setTimeout(() => {
+        peakHoldPaused = true;
+        peakSuppressNextTap = true;
+        syncPeakPausedUI();
+      }, 180);
+    });
+
+    const releaseHold = () => {
+      if (peakHoldTimer) {
+        clearTimeout(peakHoldTimer);
+        peakHoldTimer = null;
+      }
+      if (peakHoldPaused) {
+        peakHoldPaused = false;
+        peakSlideStartedAt = performance.now();
+        syncPeakPausedUI();
+      }
+    };
+
+    stageLogical.addEventListener('pointerup', releaseHold);
+    stageLogical.addEventListener('pointercancel', releaseHold);
+    stageLogical.addEventListener('pointerleave', releaseHold);
+  }
+
+  if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+    window.addEventListener('resize', () => {
+      if (isPeakRecapOpen) updatePeakStageScale();
+    });
+    window.DejaPeakUI = {
+      openPeakRecap,
+      closePeakRecap,
+      goToPeakSlide,
+      getPeakRecapSnapshot,
+      downloadPeakPoster,
+      copyPeakPosterToClipboard,
+      renderPeakPosterCanvas: (snap, opts) => PeakRecapEngine?.renderPeakPosterCanvas(snap || getPeakRecapSnapshot(), opts),
+      dismissPeakRevealPrompt,
+      prefetchPeakRecap
+    };
+  }
+
+  applyPeakAccentToChrome();
+}
+
+function stopPeakSlideLoops() {
+  if (peakFieldRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(peakFieldRaf);
+    peakFieldRaf = 0;
+  }
+  if (peakProgressRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(peakProgressRaf);
+    peakProgressRaf = 0;
+  }
+  if (peakCountRaf && typeof cancelAnimationFrame === 'function') {
+    cancelAnimationFrame(peakCountRaf);
+    peakCountRaf = 0;
+  }
+  if (peakGrainTimer) {
+    clearInterval(peakGrainTimer);
+    peakGrainTimer = null;
+  }
+}
+
+function updatePeakMuteIcon() {
+  if (typeof document === 'undefined') return;
+  const overlay = document.getElementById('peak-recap-overlay');
+  if (overlay && overlay.classList) overlay.classList.toggle('is-muted', peakAudioMuted);
+  const icon = document.getElementById('peak-mute-icon');
+  if (!icon) return;
+  if (peakAudioMuted) {
+    icon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><line x1="23" y1="9" x2="17" y2="15"></line><line x1="17" y1="9" x2="23" y2="15"></line>';
+  } else {
+    icon.innerHTML = '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>';
+  }
+}
+
+function setPeakNowPlayingPill(track) {
+  if (typeof document === 'undefined') return;
+  const pill = document.getElementById('peak-nowplaying-pill');
+  const txt = document.getElementById('peak-nowplaying-text');
+  if (!pill || !txt) return;
+  if (!track || !track.title) {
+    pill.classList.add('is-closed');
+    txt.innerHTML = '';
+    return;
+  }
+  txt.innerHTML = `<b>${escapeHTML(track.title)}</b> <span>&middot; ${escapeHTML(track.primaryArtist || track.artist || '')}</span>`;
+  pill.classList.remove('is-closed');
+}
+
+function previewPeakTrack(track) {
+  if (!track || !track.videoId || peakDisableAudioPreview) return;
+  setPeakNowPlayingPill(track);
+  if (peakAudioMuted) return;
+  if (peakCurrentPreviewVideoId === track.videoId && isPeakPreviewPlaying) return;
+  try {
+    const ensured = ensureCatalogueTrack({
+      id: track.id || `yt-${track.videoId}`,
+      videoId: track.videoId,
+      title: track.title,
+      artist: track.artist,
+      album: track.album || 'YouTube Music',
+      duration: track.duration || 210,
+      cover: track.cover || '../../assets/icon.png'
+    });
+    if (!ensured) return;
+    isPeakPreviewPlaying = true;
+    peakCurrentPreviewVideoId = track.videoId;
+    if (peakSavedPlayback) peakSavedPlayback.hadPreviewStarted = true;
+    isMuted = false;
+    loadTrack(ensured.index, true);
+    applyVolume(peakSavedPlayback ? peakSavedPlayback.volume : (typeof volume === 'number' ? volume : 0.72));
+    resolveAndPlayTrack(ensured.track);
+  } catch {}
+}
+
+function togglePeakMute() {
+  peakAudioMuted = !peakAudioMuted;
+  updatePeakMuteIcon();
+  if (peakAudioMuted) {
+    isMuted = true;
+    try { applyVolume(peakSavedPlayback ? peakSavedPlayback.volume : (typeof volume === 'number' ? volume : 0.72)); } catch {}
+  } else {
+    isMuted = false;
+    try { applyVolume(peakSavedPlayback ? peakSavedPlayback.volume : (typeof volume === 'number' ? volume : 0.72)); } catch {}
+    if (peakCurrentSlide >= 3 && peakActiveSnapshot?.topSong && !isPeakPreviewPlaying && !peakDisableAudioPreview) {
+      previewPeakTrack(peakActiveSnapshot.topSong);
+    }
+  }
+}
+
+function syncPeakPausedUI() {
+  if (typeof document === 'undefined') return;
+  const overlay = document.getElementById('peak-recap-overlay');
+  if (overlay && overlay.classList) {
+    overlay.classList.toggle('is-paused', Boolean(peakIsPaused || peakHoldPaused));
+  }
+}
+
+function togglePeakPause() {
+  peakIsPaused = !peakIsPaused;
+  if (!peakIsPaused && !peakHoldPaused) {
+    peakSlideStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  }
+  syncPeakPausedUI();
+}
+
+function updatePeakProgressBars(fraction) {
+  if (typeof document === 'undefined') return;
+  const fills = document.querySelectorAll('#peak-progress-bar .peak-progress-fill');
+  fills.forEach((el, idx) => {
+    if (idx < peakCurrentSlide) {
+      el.style.width = '100%';
+    } else if (idx > peakCurrentSlide) {
+      el.style.width = '0%';
+    } else {
+      const pct = Math.max(0, Math.min(100, fraction * 100));
+      el.style.width = `${pct.toFixed(2)}%`;
+    }
+  });
+}
+
+function startPeakSlideTimer(slideIdx) {
+  if (!PeakRecapEngine) return;
+  const dur = PeakRecapEngine.SLIDE_DURATIONS_MS[slideIdx] || 0;
+  peakSlideElapsedMs = 0;
+  peakSlideStartedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+
+  if (dur <= 0 || peakDisableAutoAdvance) {
+    updatePeakProgressBars(dur <= 0 ? 1 : 0.55);
+    return;
+  }
+
+  updatePeakProgressBars(0);
+  const tick = (now) => {
+    if (!isPeakRecapOpen || peakCurrentSlide !== slideIdx) return;
+    const paused = peakIsPaused || peakHoldPaused;
+    if (!paused) {
+      const dt = Math.max(0, Math.min(120, now - peakSlideStartedAt));
+      peakSlideElapsedMs += dt;
+    }
+    peakSlideStartedAt = now;
+    const frac = Math.min(1, peakSlideElapsedMs / dur);
+    updatePeakProgressBars(frac);
+    if (frac >= 1) {
+      if (slideIdx < PeakRecapEngine.RECAP_SLIDE_COUNT - 1) {
+        goToPeakSlide(slideIdx + 1, 'forward');
+      }
+      return;
+    }
+    peakProgressRaf = requestAnimationFrame(tick);
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    peakProgressRaf = requestAnimationFrame(tick);
+  }
+}
+
+function easeCountCubic(t) {
+  const c = Math.max(0, Math.min(1, t));
+  return 1 - Math.pow(1 - c, 2.2) * (1 - 0.18 * c);
+}
+
+function startPeakMinutesCountUp(slideEl, snapshot, instantFinal) {
+  if (!PeakRecapEngine || !slideEl) return;
+  const block = slideEl.querySelector('#peak-count-block');
+  const numEl = slideEl.querySelector('#peak-count-num');
+  const praiseEl = slideEl.querySelector('#peak-count-praise');
+  if (!block || !numEl || !praiseEl) return;
+
+  const target = Math.max(0, Math.round(Number(snapshot?.totalMinutes) || 0));
+  const plan = snapshot?.countUpPlan || PeakRecapEngine.buildMinutesCountUpPlan(target);
+
+  const fitFontSize = (text) => {
+    const len = text.length;
+    if (len >= 7) numEl.style.fontSize = '62px';
+    else if (len === 6) numEl.style.fontSize = '72px';
+    else numEl.style.fontSize = '82px';
+  };
+
+  if (instantFinal || typeof requestAnimationFrame !== 'function') {
+    const finalText = PeakRecapEngine.formatCommaNumber(target);
+    fitFontSize(finalText);
+    numEl.textContent = finalText;
+    block.style.color = plan.finalColor;
+    praiseEl.textContent = plan.finalLabel;
+    numEl.classList.add('is-glow');
+    return;
+  }
+
+  let totalEnd = 0;
+  plan.stages.forEach(s => { totalEnd = Math.max(totalEnd, s.at + s.dur); });
+  let elapsed = 0;
+  let lastNow = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  let lastTierIdx = -1;
+
+  const applyTier = (ms) => {
+    let idx = 0;
+    for (let i = 0; i < plan.tiers.length; i++) {
+      if (ms >= plan.tiers[i].at) idx = i;
+    }
+    if (idx !== lastTierIdx) {
+      lastTierIdx = idx;
+      const tier = plan.tiers[idx];
+      block.style.color = tier.color;
+      praiseEl.textContent = tier.label;
+    }
+  };
+
+  applyTier(0);
+  const step = (now) => {
+    if (!isPeakRecapOpen || peakCurrentSlide !== 1) return;
+    if (!peakIsPaused && !peakHoldPaused) {
+      elapsed += Math.max(0, Math.min(100, now - lastNow));
+    }
+    lastNow = now;
+    applyTier(elapsed);
+
+    let val = 0;
+    for (let i = 0; i < plan.stages.length; i++) {
+      const s = plan.stages[i];
+      if (elapsed >= s.at + s.dur) {
+        val = s.to;
+      } else if (elapsed >= s.at) {
+        const p = s.dur > 0 ? (elapsed - s.at) / s.dur : 1;
+        val = s.from + (s.to - s.from) * easeCountCubic(p);
+        break;
+      } else {
+        break;
+      }
+    }
+
+    const txt = PeakRecapEngine.formatCommaNumber(val);
+    fitFontSize(txt);
+    numEl.textContent = txt;
+
+    if (elapsed >= totalEnd) {
+      const finalTxt = PeakRecapEngine.formatCommaNumber(target);
+      fitFontSize(finalTxt);
+      numEl.textContent = finalTxt;
+      block.style.color = plan.finalColor;
+      praiseEl.textContent = plan.finalLabel;
+      numEl.classList.add('is-glow');
+      return;
+    }
+    peakCountRaf = requestAnimationFrame(step);
+  };
+  peakCountRaf = requestAnimationFrame(step);
+}
+
+function buildPeakTradingCardHTML(artist, rank, snapshot) {
+  const safeName = artist?.name || 'No artist yet';
+  const cover = artist?.cover || snapshot?.topSong?.cover || '../../assets/icon.png';
+  const minutesStr = PeakRecapEngine.formatCommaNumber(artist?.minutes || 0);
+  const playsStr = PeakRecapEngine.formatCommaNumber(artist?.plays || 0);
+  const share = artist?.fanSharePercent;
+  const topSongTitle = artist?.topSongTitle || snapshot?.topSong?.title || 'Top rotation';
+  const topSongCover = artist?.topSongCover || cover;
+  const isRankOne = rank === 1;
+  const nameLen = safeName.length;
+  const frontNamePx = nameLen > 20 ? 28 : (nameLen > 16 ? 33 : (nameLen > 12 ? 39 : (nameLen > 9 ? 46 : 56)));
+
+  return `
+    ${isRankOne ? '<span class="peak-sparkle peak-sparkle--tl" aria-hidden="true"></span><span class="peak-sparkle peak-sparkle--br" aria-hidden="true"></span>' : ''}
+    <div class="peak-card ${peakCardFlipped ? 'is-flipped' : ''}" id="peak-trading-card" role="button" tabindex="0" aria-label="Flip artist collectible card">
+      <div class="peak-card__face">
+        <div class="peak-card__spine" aria-hidden="true">
+          <div class="peak-card__disc"></div>
+          <span class="peak-card__lockup">2026 <em>PEAK</em></span>
+          <span class="peak-card__role">TOP ARTIST</span>
+          <span class="peak-card__score">NO. ${rank}</span>
+        </div>
+        <div class="peak-card__photo">
+          <img src="${escapeHTML(cover)}" alt="${escapeHTML(safeName)}" onerror="this.src='../../assets/icon.png'" />
+        </div>
+        <h3 class="peak-card__name" style="font-size:${frontNamePx}px; line-height:${frontNamePx + 2}px;">${escapeHTML(safeName)}</h3>
+        <div class="peak-card__rule"></div>
+        <dl class="peak-card__stats">
+          <div>
+            <dt>MINUTES</dt>
+            <dd>${escapeHTML(minutesStr)}</dd>
+          </div>
+          <div>
+            <dt>${share != null ? 'LISTENING SHARE' : 'PLAYS'}</dt>
+            <dd>${share != null ? `${share}<small>%</small>` : escapeHTML(playsStr)}</dd>
+          </div>
+        </dl>
+        ${isRankOne ? '<div class="peak-card__glitter" aria-hidden="true"></div>' : ''}
+      </div>
+
+      <div class="peak-card__face peak-card__face--back">
+        <div class="peak-card__spine" aria-hidden="true">
+          <div class="peak-card__disc"></div>
+          <span class="peak-card__lockup">2026 <em>PEAK</em></span>
+          <span class="peak-card__role">TOP ARTIST</span>
+          <span class="peak-card__score">NO. ${rank}</span>
+        </div>
+        <h3 class="peak-card__name">${escapeHTML(safeName)}</h3>
+        <div class="peak-card__rule"></div>
+        <dl class="peak-card__stats">
+          <div>
+            <dt>TOTAL PLAYS</dt>
+            <dd>${escapeHTML(playsStr)}</dd>
+          </div>
+          <div>
+            <dt>SONGS</dt>
+            <dd>${artist?.songCount || 1}</dd>
+          </div>
+          <div>
+            <dt>ARTISTS IN ${snapshot?.year || 2026}</dt>
+            <dd>${snapshot?.distinctArtists || 1}</dd>
+          </div>
+          <div>
+            <dt>PEAK WINDOW</dt>
+            <dd>${escapeHTML(snapshot?.timeVibe?.hourLabel || 'Anytime')}</dd>
+          </div>
+        </dl>
+        <div class="peak-card__song">
+          <img src="${escapeHTML(topSongCover)}" alt="${escapeHTML(topSongTitle)}" onerror="this.src='../../assets/icon.png'" />
+          <div class="peak-card__song-meta">
+            <small>TOP TRACK</small>
+            <b>${escapeHTML(topSongTitle)}</b>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+}
+
+function buildPeakSlideHTML(slideIdx, snap) {
+  const themeId = snap.slideThemes[slideIdx] || snap.signatureTheme || 'lilac';
+  const fv = snap.fieldVariant || 0;
+  let fieldKind = null;
+  if (slideIdx === 0) fieldKind = 'arcs';
+  else if (slideIdx === 1) fieldKind = 'blobs';
+  else if (slideIdx === 2) fieldKind = fv === 0 ? 'rings' : 'fan';
+  else if (slideIdx === 4) fieldKind = fv === 0 ? 'fan' : 'rings';
+  else if (slideIdx === 6) fieldKind = 'portal';
+  else if (slideIdx === 7) fieldKind = 'rings';
+
+  const bgLayer = fieldKind
+    ? `<canvas class="peak-slide__art" id="peak-active-field" data-kind="${fieldKind}"></canvas><div class="peak-grain" id="peak-active-grain"></div>`
+    : `<div class="peak-glows"></div><div class="peak-edgeglow"></div>`;
+
+  const tapZones = `
+    <div class="peak-tap-zones" aria-hidden="true">
+      <button type="button" class="peak-tap-zone" data-peak-tap="prev" tabindex="-1"></button>
+      <button type="button" class="peak-tap-zone" data-peak-tap="next" tabindex="-1"></button>
+    </div>
+  `;
+
+  if (slideIdx === 0) {
+    const subText = snap.isStarter
+      ? 'Play a few tracks to build your 2026 story'
+      : `Your year in music, ${escapeHTML(snap.listenerName)}`;
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body">
+          <p class="peak-eyebrow" data-peak-reveal="rise">${snap.year}</p>
+          <h1 class="peak-year-title" data-peak-reveal="title">That's peak</h1>
+          <p class="peak-body" data-peak-reveal="fade">${subText}</p>
+        </div>
+        <div class="peak-bottom-hint">Tap or use arrows to begin</div>
+      `
+    };
+  }
+
+  if (slideIdx === 1) {
+    const hoursStr = PeakRecapEngine.formatCommaNumber(snap.totalHours);
+    const songsStr = PeakRecapEngine.formatCommaNumber(snap.distinctSongs);
+    const artistsStr = PeakRecapEngine.formatCommaNumber(snap.distinctArtists);
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body peak-slide__body--count">
+          <div class="peak-count-block" id="peak-count-block">
+            <p class="peak-count-praise" id="peak-count-praise" data-peak-reveal="rise">Solid</p>
+            <p class="peak-count-num" id="peak-count-num" data-peak-reveal="scale">0</p>
+            <h2 class="peak-h peak-count-unit" data-peak-reveal="rise">minutes listened</h2>
+          </div>
+          <p class="peak-body" data-peak-reveal="fade">
+            That's <strong>${hoursStr} ${snap.totalHours === 1 ? 'hour' : 'hours'}</strong> across
+            <strong>${songsStr} ${snap.distinctSongs === 1 ? 'song' : 'songs'}</strong> and
+            <strong>${artistsStr} ${snap.distinctArtists === 1 ? 'artist' : 'artists'}</strong>.
+          </p>
+          <p class="peak-source-note" data-peak-reveal="fade">${escapeHTML(snap.sourceLabel)}</p>
+        </div>
+      `
+    };
+  }
+
+  if (slideIdx === 2) {
+    const hasGenres = Array.isArray(snap.topGenres) && snap.topGenres.length >= 3;
+    if (hasGenres) {
+      const genres = snap.topGenres.slice(0, 5);
+      const activeIdx = Math.min(peakActiveGenreIdx, genres.length - 1);
+      return {
+        themeId,
+        fieldKind,
+        html: `
+          ${bgLayer}
+          ${tapZones}
+          <div class="peak-slide__body peak-slide__body--genres">
+            <p class="peak-eyebrow" data-peak-reveal="rise">Your sound</p>
+            <h2 class="peak-h" data-peak-reveal="rise">Your top genres</h2>
+            <ul class="peak-ranklist" id="peak-genre-ranklist" data-peak-reveal="rise">
+              ${genres.map((g, i) => `
+                <li class="${i === activeIdx ? 'is-active' : ''}" data-genre-idx="${i}" tabindex="0">
+                  <span class="peak-ranklist__n">${i + 1}</span>
+                  <span class="peak-ranklist__t">${escapeHTML(g)}</span>
+                  <span class="peak-ranklist__arrow" aria-hidden="true">&#9654;</span>
+                  <span class="peak-eq peak-eq--row" aria-hidden="true"><i></i><i></i><i></i></span>
+                  <span class="peak-ranklist__hint">${i === 0 ? 'Defined your rotation this year' : `Ranked #${i + 1} in your ${snap.year} queue`}</span>
+                </li>
+              `).join('')}
+            </ul>
+            <p class="peak-body" data-peak-reveal="fade">Most listening peaked around <strong>${escapeHTML(snap.timeVibe?.hourLabel || 'Anytime')}</strong>.</p>
+          </div>
+        `
+      };
+    }
+
+    const maxMonth = Math.max(1, ...(snap.monthTotalsMs || [0]));
+    const peakMIdx = snap.hasMonthlyData
+      ? snap.monthTotalsMs.indexOf(Math.max(...snap.monthTotalsMs))
+      : -1;
+    const thirdLabel = snap.peakMonthLabel ? 'Peak month' : 'Liked songs';
+    const thirdVal = snap.peakMonthLabel || PeakRecapEngine.formatCommaNumber(snap.likedCount || 0);
+    const fourthLabel = snap.longestStreakDays >= 2 ? 'Best streak' : 'Albums';
+    const fourthVal = snap.longestStreakDays >= 2
+      ? `${snap.longestStreakDays} days`
+      : PeakRecapEngine.formatCommaNumber(snap.distinctAlbums || 0);
+
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body">
+          <p class="peak-eyebrow" data-peak-reveal="rise">Your rhythm</p>
+          <h2 class="peak-h peak-h--light" data-peak-reveal="rise">
+            You played <strong>${PeakRecapEngine.formatCommaNumber(snap.totalPlays)} times</strong> across
+            <strong>${PeakRecapEngine.formatCommaNumber(snap.distinctArtists)} artists</strong>
+          </h2>
+          <dl class="peak-stats-grid" data-peak-reveal="fade">
+            <div>
+              <dt>Hours</dt>
+              <dd>${PeakRecapEngine.formatCommaNumber(snap.totalHours)}</dd>
+            </div>
+            <div>
+              <dt>Peak window</dt>
+              <dd>${escapeHTML(snap.timeVibe?.hourLabel || 'Anytime')}</dd>
+            </div>
+            <div>
+              <dt>${thirdLabel}</dt>
+              <dd>${escapeHTML(String(thirdVal))}</dd>
+            </div>
+            <div>
+              <dt>${fourthLabel}</dt>
+              <dd>${escapeHTML(String(fourthVal))}</dd>
+            </div>
+          </dl>
+          ${snap.hasMonthlyData ? `
+            <div class="peak-months-strip" data-peak-reveal="fade" aria-label="Monthly listening rhythm">
+              ${snap.monthTotalsMs.map((val, mIdx) => {
+                const hPx = val > 0 ? Math.max(8, Math.round((val / maxMonth) * 56)) : 4;
+                return `
+                  <div class="peak-month-col">
+                    <span class="peak-month-bar ${mIdx === peakMIdx ? 'is-peak' : ''}" style="height:${hPx}px;"></span>
+                    <span class="peak-month-lbl">${PeakRecapEngine.MONTH_LABELS[mIdx].charAt(0)}</span>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : `
+            <p class="peak-body" style="margin-top:34px;" data-peak-reveal="fade">${escapeHTML(snap.timeVibe?.detail || '')}</p>
+          `}
+        </div>
+      `
+    };
+  }
+
+  if (slideIdx === 3) {
+    const song = snap.topSong;
+    const cover = song?.cover || '../../assets/icon.png';
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body">
+          <img class="peak-hero-cover" src="${escapeHTML(cover)}" alt="${escapeHTML(song?.title || 'Top song')}" data-peak-reveal="scale" onerror="this.src='../../assets/icon.png'" />
+          <p class="peak-eyebrow" data-peak-reveal="rise">Your top song</p>
+          <h2 class="peak-h peak-song-title-clamp" data-peak-reveal="rise">${escapeHTML(song?.title || 'Play a song to unlock')}</h2>
+          <p class="peak-body peak-body--strong" data-peak-reveal="fade">${escapeHTML(song?.artist || 'YouTube Music')}</p>
+          ${song ? `
+            <p class="peak-body" data-peak-reveal="fade">
+              You played it <strong>${PeakRecapEngine.formatCommaNumber(song.effectivePlays)} ${song.effectivePlays === 1 ? 'time' : 'times'}</strong>
+              &middot; <strong>${PeakRecapEngine.formatCommaNumber(song.minutes)} min</strong>.
+            </p>
+          ` : ''}
+        </div>
+      `
+    };
+  }
+
+  if (slideIdx === 4) {
+    const songs = (snap.topSongs || []).slice(0, 5);
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body peak-slide__body--top">
+          <p class="peak-eyebrow" data-peak-reveal="rise">On repeat</p>
+          <h2 class="peak-h peak-h--sm" data-peak-reveal="rise">Your top songs</h2>
+          <ol class="peak-tracklist" id="peak-top-tracklist" data-peak-reveal="rise">
+            ${songs.map((s, i) => `
+              <li data-track-idx="${i}" title="Tap to preview">
+                <span class="peak-tracklist__n">${i + 1}</span>
+                <img class="peak-tracklist__thumb" src="${escapeHTML(s.cover || '../../assets/icon.png')}" alt="${escapeHTML(s.title)}" onerror="this.src='../../assets/icon.png'" />
+                <div class="peak-tracklist__text">
+                  <span class="peak-tracklist__t">${escapeHTML(s.title)}</span>
+                  <span class="peak-tracklist__a">${escapeHTML(s.artist || '')}</span>
+                </div>
+              </li>
+            `).join('')}
+          </ol>
+        </div>
+        <div class="peak-bottom-hint">Tap a track to preview</div>
+      `
+    };
+  }
+
+  if (slideIdx === 5) {
+    const artists = (snap.topArtists || []).slice(0, 5);
+    const activeIdx = Math.max(0, Math.min(peakSelectedArtistIdx, Math.max(0, artists.length - 1)));
+    const activeArtist = artists[activeIdx] || null;
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        ${tapZones}
+        <div class="peak-slide__body peak-slide__body--top">
+          <p class="peak-eyebrow" data-peak-reveal="rise">Your top ${activeIdx === 0 ? 'artist' : `artists · #${activeIdx + 1}`}</p>
+          <div class="peak-cardscene" id="peak-cardscene" data-peak-reveal="scale">
+            ${buildPeakTradingCardHTML(activeArtist, activeIdx + 1, snap)}
+          </div>
+          ${artists.length > 1 ? `
+            <div class="peak-chips-row" id="peak-artist-chips" data-peak-reveal="fade">
+              ${artists.map((a, i) => `
+                <button type="button" class="peak-chip" data-artist-chip="${i}" aria-pressed="${i === activeIdx ? 'true' : 'false'}" title="${escapeHTML(a.name)}">#${i + 1}</button>
+              `).join('')}
+            </div>
+          ` : ''}
+        </div>
+        <div class="peak-bottom-hint">Tap card to flip</div>
+      `
+    };
+  }
+
+  if (slideIdx === 6) {
+    const covers = (snap.collageCovers || []).slice(0, 5);
+    return {
+      themeId,
+      fieldKind,
+      html: `
+        ${bgLayer}
+        <div class="peak-portal" aria-hidden="true"></div>
+        ${tapZones}
+        <div class="peak-slide__body">
+          <div class="peak-portal-inner">
+            <p class="peak-eyebrow" data-peak-reveal="rise">Your ${snap.year} energy</p>
+            <h2 class="peak-h peak-h--reveal" data-peak-reveal="title">${escapeHTML(snap.persona?.title || 'Daylight soundtrack')}</h2>
+            <p class="peak-body" data-peak-reveal="fade" style="max-width:254px; font-size:15px;">${escapeHTML(snap.persona?.summary || '')}</p>
+            ${covers.length > 0 ? `
+              <div class="peak-collage" aria-hidden="true">
+                ${covers.map((u, idx) => `
+                  <img src="${escapeHTML(u)}" alt="" data-peak-reveal="tile" data-delay="${240 + idx * 90}" onerror="this.src='../../assets/icon.png'" />
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+      `
+    };
+  }
+
+  // Slide 7: Share Card Finale
+  const heroCover = snap.topArtist?.cover || snap.topSong?.cover || '../../assets/icon.png';
+  const topArtists = (snap.topArtists || []).slice(0, 5);
+  const topSongs = (snap.topSongs || []).slice(0, 5);
+  const topGenre = snap.topGenres && snap.topGenres[0];
+  const rightLabel = topGenre ? 'Top Genre' : 'Total Hours';
+  const rightValue = topGenre || `${PeakRecapEngine.formatCommaNumber(snap.totalHours)} hrs`;
+  const whoLabel = snap.listenerName && snap.listenerName !== 'listener' ? snap.listenerName : '';
+
+  return {
+    themeId,
+    fieldKind,
+    html: `
+      ${bgLayer}
+      ${tapZones}
+      <div class="peak-slide__body peak-slide__body--finale">
+        <div class="peak-sharecard" id="peak-sharecard-preview" data-peak-theme="${escapeHTML(snap.signatureTheme || 'lilac')}" data-peak-reveal="scale">
+          <canvas class="peak-sharecard__art" id="peak-sharecard-art"></canvas>
+          <div class="peak-grain" id="peak-sharecard-grain"></div>
+          <img class="peak-sharecard__photo" src="${escapeHTML(heroCover)}" alt="" onerror="this.src='../../assets/icon.png'" />
+          <div class="peak-sharecard__cols">
+            <div>
+              <h4>Top Artists</h4>
+              <ol>
+                ${topArtists.map((a, i) => `<li>${i + 1} ${escapeHTML(a.name)}</li>`).join('')}
+              </ol>
+            </div>
+            <div>
+              <h4>Top Songs</h4>
+              <ol>
+                ${topSongs.map((s, i) => `<li>${i + 1} ${escapeHTML(s.title)}</li>`).join('')}
+              </ol>
+            </div>
+          </div>
+          <div class="peak-sharecard__stats">
+            <div>
+              <h4>Minutes Listened</h4>
+              <p class="peak-sharecard__big">${PeakRecapEngine.formatCommaNumber(snap.totalMinutes)}</p>
+            </div>
+            <div>
+              <h4>${escapeHTML(rightLabel)}</h4>
+              <p class="peak-sharecard__big">${escapeHTML(rightValue)}</p>
+            </div>
+          </div>
+          <div class="peak-sharecard__foot">
+            <span class="peak-sharecard__foot-left">
+              <span class="peak-sharecard__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              ${whoLabel ? `<span class="peak-sharecard__who">${escapeHTML(whoLabel)}</span>` : ''}
+            </span>
+            <span>THAT'S PEAK ${snap.year}</span>
+          </div>
+        </div>
+
+        <div class="peak-finale-actions" data-peak-reveal="fade" data-delay="220">
+          <div class="peak-finale-row">
+            <button type="button" class="peak-pill" id="peak-btn-download-poster">Download poster</button>
+            <button type="button" class="peak-pill peak-pill--key" id="peak-btn-play-mix" ${(!snap.mixPlaylistSongs || snap.mixPlaylistSongs.length === 0) ? 'disabled style="opacity:0.45; cursor:default;"' : ''}>Play ${snap.year} Mix</button>
+          </div>
+          <div class="peak-finale-row">
+            <button type="button" class="peak-pill peak-pill--ghost" id="peak-btn-copy-poster">Copy image</button>
+            <button type="button" class="peak-pill peak-pill--ghost" id="peak-btn-refresh-recap">Refresh sync</button>
+          </div>
+          <p class="peak-finale-status" id="peak-finale-status">${escapeHTML(snap.sourceLabel)}</p>
+        </div>
+      </div>
+    `
+  };
+}
+
+function triggerPeakReveals(slideEl, instant) {
+  if (!slideEl || typeof slideEl.querySelectorAll !== 'function') return;
+  const items = slideEl.querySelectorAll('[data-peak-reveal]');
+  let riseIdx = 0;
+  let fadeIdx = 0;
+  items.forEach(el => {
+    if (instant) {
+      el.style.transitionDelay = '0ms';
+      el.classList.add('is-in');
+      return;
+    }
+    const kind = el.getAttribute('data-peak-reveal');
+    const customDelay = el.getAttribute('data-delay');
+    let delay = 0;
+    if (customDelay !== null && customDelay !== '') {
+      delay = Number(customDelay) || 0;
+    } else if (kind === 'fade') {
+      delay = 520 + (fadeIdx++) * 100;
+    } else {
+      delay = (riseIdx++) * 100;
+    }
+    el.classList.remove('is-in');
+    el.style.transitionDelay = `${delay}ms`;
+  });
+  if (!instant && typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      requestAnimationFrame(() => {
+        items.forEach(el => el.classList.add('is-in'));
+      });
+    });
+  }
+}
+
+function startPeakFieldAndGrain(slideEl, fieldKind, themeId, basePhaseSec, instantStatic) {
+  if (!PeakRecapEngine || !slideEl) return;
+  const canvas = slideEl.querySelector('#peak-active-field');
+  const shareArt = slideEl.querySelector('#peak-sharecard-art');
+  const grain = slideEl.querySelector('#peak-active-grain');
+  const shareGrain = slideEl.querySelector('#peak-sharecard-grain');
+  const grainUrl = PeakRecapEngine.getGrainDataUrl();
+
+  if (grain && grainUrl) grain.style.backgroundImage = `url(${grainUrl})`;
+  if (shareGrain && grainUrl) shareGrain.style.backgroundImage = `url(${grainUrl})`;
+  if (shareArt) {
+    PeakRecapEngine.renderFieldArtFrame(shareArt, 'rings', themeId, basePhaseSec, 84);
+  }
+  if (!canvas || !fieldKind) return;
+
+  PeakRecapEngine.renderFieldArtFrame(canvas, fieldKind, themeId, basePhaseSec, 90);
+  if (instantStatic) return;
+
+  let animTime = 0;
+  let lastFrame = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const loopField = (now) => {
+    if (!isPeakRecapOpen) return;
+    if (now - lastFrame >= 33) {
+      if (!peakIsPaused && !peakHoldPaused) {
+        animTime += Math.min(0.1, (now - lastFrame) / 1000);
+      }
+      lastFrame = now;
+      PeakRecapEngine.renderFieldArtFrame(canvas, fieldKind, themeId, basePhaseSec + animTime, 86);
+    }
+    peakFieldRaf = requestAnimationFrame(loopField);
+  };
+  if (typeof requestAnimationFrame === 'function') {
+    peakFieldRaf = requestAnimationFrame(loopField);
+  }
+
+  if (grain && grainUrl) {
+    peakGrainTimer = setInterval(() => {
+      if (!isPeakRecapOpen || peakIsPaused || peakHoldPaused) return;
+      const gx = (Math.random() * 90) | 0;
+      const gy = (Math.random() * 90) | 0;
+      grain.style.backgroundPosition = `${gx}px ${gy}px`;
+      if (shareGrain) shareGrain.style.backgroundPosition = `${(gx + 31) % 90}px ${(gy + 17) % 90}px`;
+    }, 83);
+  }
+}
+
+function renderPeakSlide(slideIdx, direction = 'instant', instantStatic = false) {
+  if (typeof document === 'undefined' || !PeakRecapEngine || !peakActiveSnapshot) return;
+  stopPeakSlideLoops();
+
+  const snap = peakActiveSnapshot;
+  const clamped = Math.max(0, Math.min(PeakRecapEngine.RECAP_SLIDE_COUNT - 1, slideIdx));
+  peakCurrentSlide = clamped;
+  if (clamped !== 5) peakCardFlipped = false;
+
+  const built = buildPeakSlideHTML(clamped, snap);
+  const overlay = document.getElementById('peak-recap-overlay');
+  const stageLogical = document.getElementById('peak-stage-logical');
+  if (overlay) overlay.setAttribute('data-peak-theme', built.themeId);
+  if (stageLogical) stageLogical.setAttribute('data-peak-theme', built.themeId);
+
+  const btnPrev = document.getElementById('peak-nav-prev');
+  const btnNext = document.getElementById('peak-nav-next');
+  if (btnPrev) btnPrev.disabled = clamped <= 0;
+  if (btnNext) btnNext.disabled = clamped >= PeakRecapEngine.RECAP_SLIDE_COUNT - 1;
+
+  const viewport = document.getElementById('peak-slide-viewport');
+  if (!viewport) return;
+
+  const slideEl = document.createElement('section');
+  slideEl.className = `peak-slide ${direction === 'back' ? 'is-back' : ''} ${direction === 'instant' || instantStatic ? 'is-instant' : ''}`;
+  slideEl.setAttribute('data-peak-theme', built.themeId);
+  slideEl.setAttribute('data-peak-slide', String(clamped));
+  slideEl.innerHTML = built.html;
+
+  viewport.innerHTML = '';
+  viewport.appendChild(slideEl);
+
+  // Tap navigation zones
+  slideEl.querySelectorAll('[data-peak-tap]').forEach(btn => {
+    btn.onclick = () => {
+      if (peakSuppressNextTap) {
+        peakSuppressNextTap = false;
+        return;
+      }
+      const mode = btn.getAttribute('data-peak-tap');
+      if (mode === 'prev') goToPeakSlide(peakCurrentSlide - 1, 'back');
+      else goToPeakSlide(peakCurrentSlide + 1, 'forward');
+    };
+  });
+
+  // Slide-specific interactive controls
+  if (clamped === 1) {
+    startPeakMinutesCountUp(slideEl, snap, instantStatic);
+  } else if (clamped === 2) {
+    const ranklist = slideEl.querySelector('#peak-genre-ranklist');
+    if (ranklist) {
+      ranklist.querySelectorAll('li[data-genre-idx]').forEach(li => {
+        const activate = (e) => {
+          e.stopPropagation();
+          peakActiveGenreIdx = parseInt(li.getAttribute('data-genre-idx'), 10) || 0;
+          ranklist.querySelectorAll('li').forEach((row, idx) => row.classList.toggle('is-active', idx === peakActiveGenreIdx));
+        };
+        li.onclick = activate;
+        li.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(e); } };
+      });
+    }
+  } else if (clamped === 3) {
+    if (snap.topSong) {
+      setPeakNowPlayingPill(snap.topSong);
+      if (!peakDisableAudioPreview && !peakAudioMuted) {
+        previewPeakTrack(snap.topSong);
+      }
+    }
+  } else if (clamped === 4) {
+    const list = slideEl.querySelector('#peak-top-tracklist');
+    if (list) {
+      list.querySelectorAll('li[data-track-idx]').forEach(li => {
+        li.onclick = (e) => {
+          e.stopPropagation();
+          const idx = parseInt(li.getAttribute('data-track-idx'), 10) || 0;
+          const tr = snap.topSongs && snap.topSongs[idx];
+          if (tr) previewPeakTrack(tr);
+        };
+      });
+    }
+  } else if (clamped === 5) {
+    const bindFlip = () => {
+      const card = slideEl.querySelector('#peak-trading-card');
+      if (!card) return;
+      const flip = (e) => {
+        e.stopPropagation();
+        peakCardFlipped = !peakCardFlipped;
+        card.classList.toggle('is-flipped', peakCardFlipped);
+      };
+      card.onclick = flip;
+      card.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(e); } };
+    };
+    bindFlip();
+
+    slideEl.querySelectorAll('[data-artist-chip]').forEach(chip => {
+      chip.onclick = (e) => {
+        e.stopPropagation();
+        const idx = parseInt(chip.getAttribute('data-artist-chip'), 10) || 0;
+        if (idx === peakSelectedArtistIdx) return;
+        peakSelectedArtistIdx = idx;
+        peakCardFlipped = false;
+        const scene = slideEl.querySelector('#peak-cardscene');
+        const artists = snap.topArtists || [];
+        if (scene && artists[idx]) {
+          scene.innerHTML = buildPeakTradingCardHTML(artists[idx], idx + 1, snap);
+          bindFlip();
+        }
+        const ey = slideEl.querySelector('.peak-eyebrow');
+        if (ey) ey.textContent = idx === 0 ? 'Your top artist' : `Your top artists · #${idx + 1}`;
+        slideEl.querySelectorAll('[data-artist-chip]').forEach((b, bi) => {
+          b.setAttribute('aria-pressed', bi === idx ? 'true' : 'false');
+        });
+      };
+    });
+  } else if (clamped === 7) {
+    const btnDl = slideEl.querySelector('#peak-btn-download-poster');
+    const btnMix = slideEl.querySelector('#peak-btn-play-mix');
+    const btnCopy = slideEl.querySelector('#peak-btn-copy-poster');
+    const btnRefresh = slideEl.querySelector('#peak-btn-refresh-recap');
+    if (btnDl) btnDl.onclick = (e) => { e.stopPropagation(); downloadPeakPoster(); };
+    if (btnMix) btnMix.onclick = (e) => { e.stopPropagation(); playPeak2026Mix(); };
+    if (btnCopy) btnCopy.onclick = (e) => { e.stopPropagation(); copyPeakPosterToClipboard(); };
+    if (btnRefresh) {
+      btnRefresh.onclick = async (e) => {
+        e.stopPropagation();
+        const statusEl = slideEl.querySelector('#peak-finale-status');
+        if (statusEl) statusEl.textContent = 'Syncing YouTube Music recap…';
+        btnRefresh.disabled = true;
+        const refreshed = await prefetchPeakRecap(true);
+        if (refreshed && isPeakRecapOpen) {
+          peakActiveSnapshot = refreshed;
+          renderPeakSlide(7, 'instant', false);
+          const nextStatus = document.getElementById('peak-finale-status');
+          if (nextStatus) nextStatus.textContent = `Synced · ${refreshed.sourceLabel}`;
+        }
+      };
+    }
+  }
+
+  if (clamped < 3 && !isPeakPreviewPlaying) {
+    setPeakNowPlayingPill(null);
+  }
+
+  triggerPeakReveals(slideEl, instantStatic);
+  startPeakFieldAndGrain(slideEl, built.fieldKind, built.themeId, snap.fieldPhaseSec || 0, instantStatic);
+  startPeakSlideTimer(clamped);
+}
+
+function goToPeakSlide(targetIdx, direction) {
+  if (!isPeakRecapOpen || !PeakRecapEngine) return;
+  if (targetIdx < 0) {
+    renderPeakSlide(0, 'instant', false);
+    return;
+  }
+  if (targetIdx >= PeakRecapEngine.RECAP_SLIDE_COUNT) {
+    return;
+  }
+  renderPeakSlide(targetIdx, direction || (targetIdx > peakCurrentSlide ? 'forward' : 'back'), false);
+}
+
+async function downloadPeakPoster() {
+  if (!PeakRecapEngine || !peakActiveSnapshot) return null;
+  const statusEl = document.getElementById('peak-finale-status');
+  if (statusEl) statusEl.textContent = 'Rendering 1080×1920 PNG poster…';
+  try {
+    const canvas = await PeakRecapEngine.renderPeakPosterCanvas(peakActiveSnapshot);
+    if (!canvas) return null;
+    const dataUrl = canvas.toDataURL('image/png');
+    const a = document.createElement('a');
+    a.href = dataUrl;
+    a.download = `deja-thats-peak-${peakActiveSnapshot.year || 2026}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    if (statusEl) statusEl.textContent = `Saved deja-thats-peak-${peakActiveSnapshot.year || 2026}.png`;
+    if (typeof showToast === 'function') showToast('Saved That\'s peak 2026 poster');
+    return dataUrl;
+  } catch (err) {
+    if (statusEl) statusEl.textContent = 'Could not save poster image.';
+    return null;
+  }
+}
+
+async function copyPeakPosterToClipboard() {
+  if (!PeakRecapEngine || !peakActiveSnapshot) return false;
+  const statusEl = document.getElementById('peak-finale-status');
+  try {
+    const canvas = await PeakRecapEngine.renderPeakPosterCanvas(peakActiveSnapshot);
+    if (!canvas || !navigator?.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      await downloadPeakPoster();
+      return false;
+    }
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) return false;
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+    if (statusEl) statusEl.textContent = 'Poster copied to clipboard';
+    if (typeof showToast === 'function') showToast('Poster copied to clipboard');
+    return true;
+  } catch {
+    if (statusEl) statusEl.textContent = 'Clipboard unavailable — downloading instead…';
+    await downloadPeakPoster();
+    return false;
+  }
+}
+
+function playPeak2026Mix() {
+  const mix = peakActiveSnapshot?.mixPlaylistSongs;
+  if (!Array.isArray(mix) || mix.length === 0) return;
+  closePeakRecap(true);
+  playTrackList(mix, 0);
+  if (typeof showToast === 'function') showToast(`Playing ${peakActiveSnapshot?.year || 2026} Mix`);
+}
+
+function openPeakRecap(opts) {
+  if (typeof document === 'undefined' || !PeakRecapEngine) return false;
+  initPeakRecapController();
+  dismissPeakRevealPrompt();
+
+  const o = opts && typeof opts === 'object' ? opts : {};
+  peakDisableAutoAdvance = Boolean(o.disableAutoAdvance);
+  peakDisableAudioPreview = Boolean(o.disableAudioPreview);
+  peakIsPaused = false;
+  peakHoldPaused = false;
+  peakAudioMuted = Boolean(isMuted);
+  peakSelectedArtistIdx = 0;
+  peakCardFlipped = false;
+  peakActiveGenreIdx = 0;
+  peakCurrentPreviewVideoId = '';
+  isPeakPreviewPlaying = false;
+
+  peakSavedPlayback = {
+    hadPreviewStarted: false,
+    wasPlaying: Boolean(isPlaying),
+    currentIndex,
+    currentTime,
+    isMuted: Boolean(isMuted),
+    volume: typeof volume === 'number' ? volume : 0.72,
+    queueSourceContext,
+    userQueue: Array.isArray(userQueue) ? [...userQueue] : [],
+    unshuffledQueue: Array.isArray(unshuffledQueue) ? [...unshuffledQueue] : [],
+    playedHistoryStack: Array.isArray(playedHistoryStack) ? [...playedHistoryStack] : [],
+    isShuffle: Boolean(isShuffle),
+    isDefaultCatalogueQueue: Boolean(isDefaultCatalogueQueue)
+  };
+
+  peakActiveSnapshot = o.snapshotOverride || getPeakRecapSnapshot();
+  isPeakRecapOpen = true;
+
+  const overlay = document.getElementById('peak-recap-overlay');
+  if (overlay && overlay.classList) {
+    overlay.classList.toggle('is-instant', Boolean(o.instantStatic));
+    overlay.classList.add('is-open');
+    overlay.classList.remove('is-paused');
+  }
+  updatePeakStageScale();
+  updatePeakMuteIcon();
+  setPeakNowPlayingPill(null);
+
+  const startSlide = Math.max(0, Math.min(PeakRecapEngine.RECAP_SLIDE_COUNT - 1, Number(o.initialSlide) || 0));
+  renderPeakSlide(startSlide, 'instant', Boolean(o.instantStatic));
+
+  // If signed in and initial cache was empty, silently re-fetch live YouTube Music recap now
+  if (!o.snapshotOverride && peakActiveSnapshot?.needsRemoteRetry) {
+    prefetchPeakRecap(true).then(fresh => {
+      if (fresh && isPeakRecapOpen && !fresh.isStarter && fresh.totalMinutes > (peakActiveSnapshot?.totalMinutes || 0)) {
+        peakActiveSnapshot = fresh;
+        renderPeakSlide(peakCurrentSlide, 'instant', false);
+      }
+    }).catch(() => {});
+  }
+  return true;
+}
+
+function closePeakRecap(skipPlaybackRestore = false) {
+  stopPeakSlideLoops();
+  isPeakRecapOpen = false;
+  peakIsPaused = false;
+  peakHoldPaused = false;
+  peakDisableAutoAdvance = false;
+  peakDisableAudioPreview = false;
+  const saved = peakSavedPlayback;
+  peakSavedPlayback = null;
+  const didPreview = isPeakPreviewPlaying || Boolean(saved?.hadPreviewStarted);
+  isPeakPreviewPlaying = false;
+  peakCurrentPreviewVideoId = '';
+
+  if (typeof document !== 'undefined') {
+    const overlay = document.getElementById('peak-recap-overlay');
+    if (overlay && overlay.classList) {
+      overlay.classList.remove('is-open', 'is-paused', 'is-muted');
+    }
+    const viewport = document.getElementById('peak-slide-viewport');
+    if (viewport) viewport.innerHTML = '';
+  }
+
+  if (!saved) return;
+
+  isMuted = saved.isMuted;
+  try { applyVolume(saved.volume); } catch {}
+
+  if (!skipPlaybackRestore && didPreview) {
+    try {
+      pause();
+      queueSourceContext = saved.queueSourceContext;
+      userQueue = saved.userQueue;
+      unshuffledQueue = saved.unshuffledQueue;
+      playedHistoryStack = saved.playedHistoryStack;
+      isShuffle = saved.isShuffle;
+      isDefaultCatalogueQueue = saved.isDefaultCatalogueQueue;
+      if (saved.currentIndex >= 0 && saved.currentIndex < CATALOGUE_TRACKS.length) {
+        loadTrack(saved.currentIndex, true);
+        currentTime = Math.max(0, Number(saved.currentTime) || 0);
+        if (typeof updateProgress === 'function') updateProgress();
+        if (saved.wasPlaying) {
+          resolveAndPlayTrack(CATALOGUE_TRACKS[saved.currentIndex]);
+          if (currentTime > 1 && typeof seekTo === 'function') {
+            setTimeout(() => { try { seekTo(saved.currentTime); } catch {} }, 350);
+          }
+        }
+      }
+      if (typeof renderPreviewQueue === 'function') renderPreviewQueue();
+    } catch {}
+  }
+}
+
 if (typeof module !== 'undefined' && module.exports) {
   module.exports = {
     CATALOGUE_TRACKS,
@@ -12692,7 +14369,25 @@ if (typeof module !== 'undefined' && module.exports) {
     getCurrentTime: () => currentTime,
     setCurrentTime: (t) => { currentTime = Math.max(0, Number(t) || 0); },
     getPlayedHistoryStack: () => playedHistoryStack,
-    setLiveLikedSongs: (list) => { liveLikedSongs = Array.isArray(list) ? list : []; }
+    setLiveLikedSongs: (list) => { liveLikedSongs = Array.isArray(list) ? list : []; },
+    setLiveHistorySongs: (list) => { liveHistorySongs = Array.isArray(list) ? list : []; },
+    PeakRecapEngine,
+    computeCanonicalSeed: PeakRecapEngine ? PeakRecapEngine.computeCanonicalSeed : null,
+    buildYearRecapSnapshot: PeakRecapEngine ? PeakRecapEngine.buildYearRecapSnapshot : null,
+    resolvePeakPersona: PeakRecapEngine ? PeakRecapEngine.resolvePeakPersona : null,
+    resolveTimeVibe: PeakRecapEngine ? PeakRecapEngine.resolveTimeVibe : null,
+    msToDisplayMinutes: PeakRecapEngine ? PeakRecapEngine.msToDisplayMinutes : null,
+    mergeListeningBuckets: PeakRecapEngine ? PeakRecapEngine.mergeListeningBuckets : null,
+    recordListeningSample: PeakRecapEngine ? PeakRecapEngine.recordListeningSample : null,
+    buildMinutesCountUpPlan: PeakRecapEngine ? PeakRecapEngine.buildMinutesCountUpPlan : null,
+    recordLocalPlaybackDelta,
+    exportPeakListeningBackup,
+    importPeakListeningBuckets,
+    getPeakRecapSnapshot,
+    openPeakRecap,
+    closePeakRecap,
+    goToPeakSlide,
+    buildPeakEntryBannerHTML
   };
 }
 

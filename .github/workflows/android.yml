@@ -88,21 +88,24 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        cat << 'EOF' > release-notes-v1.7.1.md
-        - **That's peak · 2026 (Cinematic Year-in-Review)**: Redesigned from the ground up with clean, darkroom-graded cinema slides inspired by YouTube Rewind and Deja's obsidian editorial style — blending YouTube Music Recap & listening history with on-device Deja stats for every listener.
-        - **Artwork-First Cinema Grading**: Full-bleed real album & artist artwork with silky Ken Burns motion and a deterministic per-listener film look (*Noir, Darkroom, Bloom, Mono,* or *Midnight*) tuned to your #1 artwork and peak listening hour.
-        - **Editorial Share Poster & 2026 Mix**: Export a crisp 1080×1920 **"That's peak."** editorial poster card straight to Android Share, or tap **Play 2026 Mix** to queue your top tracks immediately.
-        - **Native Deja Discovery**: Open **"That's peak · 2026"** from the clean editorial card on Home, anytime inside Library, or via your one-time notification (`deja://peak`).
-        - **Legacy Upgrade Helper**:
+        cat << 'EOF' > release-notes-v1.8.0.md
+        - **That's peak · 2026 (Dual-Platform: Android & Windows PC)**: Rebuilt with the darkroom thermal false-colour visual language (`#1C1C1C` ground, chapter-rotated Lilac / Coral / Lime thermal LUT `FieldArt`, 12 fps monochrome grain, wide display typography, and sharp `0px`-radius artwork) across **8 interactive story slides** on both mobile and desktop!
+        - **Synced Cross-Platform Experience**: Android and Windows PC share the exact same UTF-8 SHA-256 account seed, deterministic theme rotation, hybrid YouTube Music merge formula, persona rules, and bidirectional idempotent **Backup JSON** listening stats sync (`Settings → Export / Import Backup`).
+        - **Listening Hours Fix (No More 1–2 Min Totals)**:
+          - Extracts official YouTube Music Recap headline listening minutes/hours from `FEmusic_recap` and fetches up to 3 prioritized recap playlists.
+          - Deeply paginates `FEmusic_history` (up to 12 pages / 1,200 repeat-preserving plays) and `VLLM` Liked Music (up to 5 pages / 500 tracks, no longer suppressed by small post-update local plays!).
+          - Warms session scope before timeouts, retries 401/403 auth once, falls back to all-time local stats when current-year local plays are tiny, and never permanently caches empty remote fetches.
+        - **Collectible Artist Trading Cards & 1080×1920 Poster**: Flip iridescent `#1–#5` top artist cards in 3D, step through flush top-5 tracks with live audio previews and morphing `NowPlaying` pill, browse the neon double-stroke Persona Portal collage, launch **Play 2026 Mix**, and share/download a crisp `1080×1920` PNG poster (`deja-peak-2026.png` / `deja-thats-peak-2026.png`).
+        - **Legacy Android Upgrade Helper**:
           1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
-          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.7.1 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
-
-        ---
-        [android-only] windows_version: 1.6.3
+          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.8.0 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
         EOF
 
-        # Remove any orphaned draft releases for v1.7.1 left by an interrupted/concurrent upload.
-        DRAFT_IDS=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and (.tag_name == "v1.7.1" or .name == "Deja v1.7.1 [android-only]")) | .id' 2>/dev/null || true)
+        RELEASE_TAG="v1.8.0"
+        RELEASE_TITLE="Deja v1.8.0 — That's peak (Android & Windows)"
+
+        # Remove any orphaned draft releases for v1.8.0 left by an interrupted upload.
+        DRAFT_IDS=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and (.tag_name == "v1.8.0" or .name == "Deja v1.8.0 — That'\''s peak (Android & Windows)")) | .id' 2>/dev/null || true)
         for DID in $DRAFT_IDS; do
           gh api -X DELETE "repos/${{ github.repository }}/releases/$DID" || true
         done
@@ -117,30 +120,56 @@ jobs:
           cat gh-step.log
         }
 
-        if gh release view v1.7.1 >/dev/null 2>&1; then
-          run_gh gh release edit v1.7.1 --draft=false --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest
+        # Race-safe release create/edit (Release Deja Windows workflow runs concurrently on tag v1.8.0).
+        if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+          run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest
         else
-          run_gh gh release create v1.7.1 --title "Deja v1.7.1 [android-only]" --notes-file release-notes-v1.7.1.md --latest
+          if ! gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest > gh-step.log 2>&1; then
+            sleep 3
+            if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+              run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md --latest
+            else
+              while IFS= read -r line; do
+                echo "::error::$line"
+              done < gh-step.log
+              exit 1
+            fi
+          else
+            cat gh-step.log
+          fi
         fi
-        run_gh gh release upload v1.7.1 dist-apk/*.apk --clobber
 
-        mkdir -p win-assets-163
-        run_gh gh release download v1.6.3 -D win-assets-163 -p "*.exe" -p "*.blockmap" -p "latest.yml" --clobber
-        if ls win-assets-163/* >/dev/null 2>&1; then
-          run_gh gh release upload v1.7.1 win-assets-163/* --clobber
+        # Upload signed Android APKs with retry guard against concurrent Windows asset uploads.
+        UPLOAD_OK=0
+        for ATTEMPT in 1 2 3; do
+          if gh release upload "$RELEASE_TAG" dist-apk/*.apk --clobber > gh-step.log 2>&1; then
+            cat gh-step.log
+            UPLOAD_OK=1
+            break
+          fi
+          echo "APK upload attempt $ATTEMPT failed; retrying in 5s..."
+          cat gh-step.log
+          sleep 5
+        done
+        if [ "$UPLOAD_OK" -ne 1 ]; then
+          while IFS= read -r line; do
+            echo "::error::$line"
+          done < gh-step.log
+          exit 1
         fi
 
         LATEST_TAG=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo "")
-        if [ -n "$LATEST_TAG" ]; then
+        if [ -n "$LATEST_TAG" ] && [ "$LATEST_TAG" != "$RELEASE_TAG" ]; then
           gh release upload "$LATEST_TAG" dist-apk/*.apk --clobber || true
         fi
         if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
           TAG_NAME="${GITHUB_REF#refs/tags/}"
-          if [ "$TAG_NAME" != "v1.7.1" ]; then
+          if [ "$TAG_NAME" != "$RELEASE_TAG" ]; then
             gh release view "$TAG_NAME" >/dev/null 2>&1 || gh release create "$TAG_NAME" --title "Deja $TAG_NAME" --notes "Deja $TAG_NAME for Windows & Android" || true
+            gh release upload "$TAG_NAME" dist-apk/*.apk --clobber || true
           fi
-          gh release upload "$TAG_NAME" dist-apk/*.apk --clobber || true
         fi
+        gh release upload v1.7.1 dist-apk/*.apk --clobber || true
         gh release upload v1.7.0 dist-apk/*.apk --clobber || true
         gh release upload v1.6.5 dist-apk/*.apk --clobber || true
         gh release upload v1.6.4 dist-apk/*.apk --clobber || true

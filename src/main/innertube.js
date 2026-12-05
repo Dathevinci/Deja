@@ -349,6 +349,8 @@ function isPublicReadEndpoint(endpoint, body = {}) {
       bId.startsWith('FEmusic_library') ||
       bId.startsWith('FEmusic_liked') ||
       bId === 'FEmusic_history' ||
+      bId === 'FEmusic_recap' ||
+      bId.startsWith('FEmusic_recap') ||
       bId === 'VLLM' ||
       bId === 'LM'
     ) {
@@ -487,6 +489,49 @@ function extractContinuationToken(data) {
     if (node.nextRadioContinuationData && typeof node.nextRadioContinuationData.continuation === 'string') {
       token = node.nextRadioContinuationData.continuation;
       if (token) return;
+    }
+    for (const val of Object.values(node)) {
+      walk(val);
+      if (token) return;
+    }
+  }
+  walk(data);
+  return token;
+}
+
+/**
+ * Extracts strictly forward pagination continuation token (skips reloadContinuationData
+ * and nextRadioContinuationData so history/recap loops never repeat the same page).
+ */
+function extractNextContinuationToken(data) {
+  let token = null;
+  function walk(node) {
+    if (token || !node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) {
+        walk(item);
+        if (token) return;
+      }
+      return;
+    }
+    if (node.continuationItemRenderer) {
+      const ep = node.continuationItemRenderer.continuationEndpoint;
+      const candidate =
+        ep?.continuationCommand?.token ||
+        ep?.browseContinuationEndpoint?.continuationCommand?.token ||
+        null;
+      if (candidate && typeof candidate === 'string') {
+        token = candidate;
+        return;
+      }
+    }
+    if (node.nextContinuationData && typeof node.nextContinuationData.continuation === 'string') {
+      token = node.nextContinuationData.continuation;
+      return;
+    }
+    if (node.continuationCommand && typeof node.continuationCommand.token === 'string') {
+      token = node.continuationCommand.token;
+      return;
     }
     for (const val of Object.values(node)) {
       walk(val);
@@ -698,6 +743,7 @@ async function getAccountInfo(ses) {
     }
 
     let name = 'Google User';
+    let email = '';
     let handle = '';
     let avatarUrl = '';
 
@@ -715,6 +761,10 @@ async function getAccountInfo(ses) {
                               h.title?.simpleText;
         if (candidateName && (name === 'Google User' || h.isSelected === true || node.activeAccountHeaderRenderer)) {
           name = candidateName;
+        }
+        const candidateEmail = h.email?.runs?.[0]?.text || h.email?.simpleText || '';
+        if (candidateEmail && candidateEmail.includes('@') && (!email || h.isSelected === true || node.activeAccountHeaderRenderer)) {
+          email = candidateEmail.trim();
         }
         const candidateHandle = h.channelHandle?.runs?.[0]?.text ||
                                 h.email?.runs?.[0]?.text ||
@@ -736,6 +786,7 @@ async function getAccountInfo(ses) {
         const ghName = gh.name?.runs?.[0]?.text || gh.name?.simpleText;
         const ghEmail = gh.email?.runs?.[0]?.text || gh.email?.simpleText;
         if (ghName && name === 'Google User') name = ghName;
+        if (ghEmail && ghEmail.includes('@') && !email) email = ghEmail.trim();
         if (ghEmail && !handle) handle = ghEmail;
       }
       Object.values(node).forEach(walk);
@@ -821,10 +872,13 @@ async function getAccountInfo(ses) {
       });
     }
 
+    const resolvedEmail = email || (handle && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(handle.trim()) ? handle.trim() : '');
+
     return {
       isLoggedIn: true,
       name,
       channelTitle: name,
+      email: resolvedEmail,
       handle,
       avatarUrl,
       photoUrl: avatarUrl,
@@ -1378,6 +1432,550 @@ async function getHistory(ses) {
   } catch (err) {
     console.warn('[InnerTube] getHistory error:', err.message);
     return { songs: [] };
+  }
+}
+
+const PEAK_MAX_HISTORY_PAGES = 12;
+const PEAK_MAX_HISTORY_ROWS = 1200;
+const PEAK_MAX_RECAP_PLAYLISTS = 3;
+const PEAK_MAX_RECAP_PLAYLIST_PAGES = 2;
+const PEAK_MAX_LIKED_PAGES = 5;
+const PEAK_MAX_LIKED_ROWS = 500;
+const PEAK_HOME_SUPPLEMENT_THRESHOLD = 30;
+const PEAK_MAX_PLAUSIBLE_RECAP_MINUTES = 525600;
+const PEAK_MIN_PLAUSIBLE_RECAP_MINUTES = 10;
+
+function withTimeout(promise, ms, fallback = null) {
+  let timer = null;
+  const timeoutPromise = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(fallback), ms);
+    if (timer && typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([
+    Promise.resolve(promise).catch(() => fallback),
+    timeoutPromise
+  ]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+function parseScaledNumber(rawNum, suffix) {
+  const cleaned = String(rawNum || '').replace(/,/g, '').trim();
+  const base = Number(cleaned);
+  if (!Number.isFinite(base) || base <= 0) return 0;
+  const s = String(suffix || '').toUpperCase();
+  if (s === 'K') return base * 1000;
+  if (s === 'M') return base * 1000000;
+  return base;
+}
+
+/**
+ * Extracts official YouTube Music Recap headline listening minutes from FEmusic_recap JSON.
+ * Scans non-track-title header/stat/strapline/card text, excluding relative timestamps ("ago")
+ * and bounding results to [10, 525600] minutes.
+ */
+function extractRecapHeadlineMinutes(root) {
+  if (!root || typeof root !== 'object') return null;
+  let best = null;
+  const consider = (mins) => {
+    if (!Number.isFinite(mins)) return;
+    const rounded = Math.round(mins);
+    if (rounded < PEAK_MIN_PLAUSIBLE_RECAP_MINUTES || rounded > PEAK_MAX_PLAUSIBLE_RECAP_MINUTES) return;
+    if (best === null || rounded > best) best = rounded;
+  };
+
+  const inspectText = (raw) => {
+    if (!raw || typeof raw !== 'string') return;
+    const text = raw.replace(/\s+/g, ' ').trim();
+    if (!text || text.length > 260) return;
+    if (/\bago\b/i.test(text)) return;
+
+    // Combined hours + minutes: "42 hrs 15 min", "42 hours, 15 minutes", "2h 30m"
+    const comboRe = /(\d{1,3}(?:,\d{3})*|\d+)\s*(?:hours?|hrs?|h)\s*(?:,?\s*(?:and\s+)?)?(\d{1,2})\s*(?:minutes?|mins?|m)\b/gi;
+    let m;
+    while ((m = comboRe.exec(text)) !== null) {
+      const hrs = parseScaledNumber(m[1], '');
+      const mins = parseScaledNumber(m[2], '');
+      if (hrs >= 0 && mins >= 0 && mins < 60) {
+        consider(hrs * 60 + mins);
+      }
+    }
+
+    // Minutes: "14,280 minutes", "12.5K mins", "480 min listened"
+    const minRe = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([KM])?\s*(?:minutes?|mins?)\b/gi;
+    while ((m = minRe.exec(text)) !== null) {
+      // Avoid double-capturing track duration fragments like "3 min" or right half of combo
+      const val = parseScaledNumber(m[1], m[2]);
+      consider(val);
+    }
+
+    // Hours: "238 hours", "1.5K hrs", "42 hr"
+    const hrRe = /(\d{1,3}(?:,\d{3})+|\d+(?:\.\d+)?)\s*([KM])?\s*(?:hours?|hrs?)\b/gi;
+    while ((m = hrRe.exec(text)) !== null) {
+      const val = parseScaledNumber(m[1], m[2]);
+      consider(val * 60);
+    }
+  };
+
+  const extractRunsText = (obj) => {
+    if (!obj || typeof obj !== 'object') return '';
+    if (typeof obj.simpleText === 'string') return obj.simpleText;
+    if (Array.isArray(obj.runs)) {
+      return obj.runs.map(r => (r && typeof r.text === 'string' ? r.text : '')).join('');
+    }
+    return '';
+  };
+
+  function walk(node, skipTitle) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, skipTitle);
+      return;
+    }
+
+    // Skip track title column-0 inside responsive song rows so titles like "1000 Hours" aren't counted
+    if (node.musicResponsiveListItemRenderer) {
+      const r = node.musicResponsiveListItemRenderer;
+      if (r.subtitle) inspectText(extractRunsText(r.subtitle));
+      return;
+    }
+
+    // Skip two-row card title strings unless explicitly stat/header containers
+    if (node.musicTwoRowItemRenderer) {
+      const t = node.musicTwoRowItemRenderer;
+      const sub = extractRunsText(t.subtitle);
+      if (sub && /\b(listened|total|recap|minutes?|mins?|hours?|hrs?)\b/i.test(sub)) {
+        inspectText(sub);
+      }
+      return;
+    }
+
+    for (const [key, val] of Object.entries(node)) {
+      if (!val) continue;
+      if (key === 'flexColumns' || key === 'fixedColumns' || key === 'menu' || key === 'trackingParams' || key === 'loggingContext') {
+        continue;
+      }
+      if (typeof val === 'string') {
+        if (
+          !skipTitle &&
+          (key === 'simpleText' || key === 'label' || key === 'text' || key === 'value' || key === 'description' || key === 'strapline')
+        ) {
+          inspectText(val);
+        }
+      } else if (typeof val === 'object') {
+        if (Array.isArray(val.runs) || typeof val.simpleText === 'string') {
+          const joined = extractRunsText(val);
+          if (joined) inspectText(joined);
+        } else {
+          walk(val, skipTitle);
+        }
+      }
+    }
+  }
+
+  walk(root, false);
+  return best;
+}
+
+/**
+ * Parses YouTube Music history response WITHOUT deduplicating repeat plays.
+ * Preserves every row occurrence so multi-play repeat counts and listening hours stay accurate.
+ */
+function parseHistoryOccurrences(data) {
+  if (!data || typeof data !== 'object') return [];
+  const rows = [];
+  function walk(node) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item);
+      return;
+    }
+    if (node.musicResponsiveListItemRenderer) {
+      const item = parseResponsiveItem(node.musicResponsiveListItemRenderer);
+      if (item && item.videoId) {
+        const durSec = Number(item.duration) || 210;
+        rows.push({
+          ...item,
+          durationMs: item._durationUnverified ? 210000 : Math.max(0, Math.round(durSec * 1000))
+        });
+      }
+      return;
+    }
+    for (const val of Object.values(node)) {
+      walk(val);
+    }
+  }
+  walk(data);
+  return rows;
+}
+
+/**
+ * Parses FEmusic_recap page for headline listening minutes, recap songs/artists/albums/genres,
+ * and prioritized recap playlist browseIds (2026 / recap playlists first).
+ */
+function parseRecapPageData(data) {
+  const empty = {
+    officialRecapMinutes: null,
+    recapSongs: [],
+    recapArtists: [],
+    recapAlbums: [],
+    recapGenres: [],
+    playlistCandidates: []
+  };
+  if (!data || typeof data !== 'object') return empty;
+
+  const officialRecapMinutes = extractRecapHeadlineMinutes(data);
+  const recapSongs = [];
+  const recapArtists = [];
+  const recapAlbums = [];
+  const genreSet = new Set();
+  const playlistCandidates = [];
+  const seenPlaylistIds = new Set();
+
+  const pushPlaylistCandidate = (browseId, title, shelfTitle) => {
+    if (!browseId || typeof browseId !== 'string') return;
+    const norm = browseId.startsWith('PL') || browseId.startsWith('RD') || browseId.startsWith('LM')
+      ? `VL${browseId}`
+      : browseId;
+    if (!(norm.startsWith('VL') || norm.startsWith('MPRE') || norm.startsWith('FEmusic_recap'))) return;
+    if (seenPlaylistIds.has(norm)) return;
+    seenPlaylistIds.add(norm);
+    const label = `${title || ''} ${shelfTitle || ''}`.toLowerCase();
+    let priority = 0;
+    if (label.includes('2026')) priority += 100;
+    if (label.includes('recap')) priority += 50;
+    if (label.includes('top song') || label.includes('replay') || label.includes('year')) priority += 25;
+    if (/202[0-5]/.test(label) && !label.includes('2026')) priority -= 40;
+    playlistCandidates.push({ browseId: norm, title: title || '', priority });
+  };
+
+  function walk(node, shelfTitle) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      for (const item of node) walk(item, shelfTitle);
+      return;
+    }
+    const nextShelf =
+      node.musicCarouselShelfRenderer?.header?.musicCarouselShelfBasicHeaderRenderer?.title?.runs?.[0]?.text ||
+      node.musicShelfRenderer?.title?.runs?.[0]?.text ||
+      shelfTitle;
+
+    if (node.musicResponsiveListItemRenderer) {
+      const item = parseResponsiveItem(node.musicResponsiveListItemRenderer);
+      if (item) {
+        if (item.videoId) {
+          const durSec = Number(item.duration) || 210;
+          recapSongs.push({
+            ...item,
+            durationMs: item._durationUnverified ? 210000 : Math.max(0, Math.round(durSec * 1000)),
+            weight: Math.max(1, 20 - recapSongs.length)
+          });
+        } else if (item.browseId && item.browseId.startsWith('UC')) {
+          recapArtists.push({ name: item.title, browseId: item.browseId, cover: item.cover || '' });
+        } else if (item.browseId && item.browseId.startsWith('MPRE')) {
+          recapAlbums.push({ title: item.title, artist: item.artist || '', browseId: item.browseId, cover: item.cover || '' });
+        } else if (item.browseId) {
+          pushPlaylistCandidate(item.browseId, item.title, nextShelf);
+        }
+      }
+      return;
+    }
+
+    if (node.musicTwoRowItemRenderer) {
+      const item = parseTwoRowItem(node.musicTwoRowItemRenderer);
+      if (item) {
+        if (item.videoId && !item.browseId) {
+          recapSongs.push({
+            ...item,
+            durationMs: 210000,
+            weight: Math.max(1, 15 - recapSongs.length)
+          });
+        } else if (item.browseId && item.browseId.startsWith('UC')) {
+          recapArtists.push({ name: item.title, browseId: item.browseId, cover: item.cover || '' });
+        } else if (item.browseId && item.browseId.startsWith('MPRE')) {
+          recapAlbums.push({ title: item.title, artist: item.artist || '', browseId: item.browseId, cover: item.cover || '' });
+        } else if (item.browseId) {
+          pushPlaylistCandidate(item.browseId, item.title, nextShelf);
+        }
+      }
+      return;
+    }
+
+    if (node.musicNavigationButtonRenderer) {
+      const label = node.musicNavigationButtonRenderer.buttonText?.runs?.[0]?.text ||
+                    node.musicNavigationButtonRenderer.buttonText?.simpleText || '';
+      if (label && /genre|mood/i.test(String(nextShelf || ''))) {
+        genreSet.add(label.trim());
+      }
+    }
+
+    for (const val of Object.values(node)) {
+      walk(val, nextShelf);
+    }
+  }
+
+  walk(data, '');
+  playlistCandidates.sort((a, b) => b.priority - a.priority);
+
+  return {
+    officialRecapMinutes,
+    recapSongs,
+    recapArtists,
+    recapAlbums,
+    recapGenres: Array.from(genreSet),
+    playlistCandidates
+  };
+}
+
+/**
+ * Fetches full YouTube Music Year Recap bundle for "That's peak · 2026" with exact Android parity:
+ * - Official FEmusic_recap headline listening minutes + up to 3 recap playlists (2 pages each)
+ * - Deep paginated FEmusic_history (up to 12 pages / 1200 rows, preserving repeat occurrences!)
+ * - Paginated VLLM Liked Music (with FEmusic_liked_videos fallback, up to 5 pages / 500 rows)
+ * - Conditional FEmusic_home recap / listen-again shelves when history is sparse (< 30 rows)
+ */
+async function getYearRecapData(ses, opts = {}) {
+  const fetchedAt = Date.now();
+  const emptyResult = {
+    isLoggedIn: false,
+    fetchedAt,
+    officialRecapMinutes: null,
+    historyOccurrences: [],
+    recapSongs: [],
+    recapArtists: [],
+    recapAlbums: [],
+    recapGenres: [],
+    likedSongs: [],
+    homeSupplementSongs: [],
+    historyPagesFetched: 0,
+    recapPlaylistsFetched: 0,
+    account: { isLoggedIn: false }
+  };
+
+  try {
+    const auth = await getAuthContext(ses);
+    if (!auth || !auth.isLoggedIn) {
+      return emptyResult;
+    }
+
+    // Warm session scope BEFORE timed parallel calls (matches Android fix)
+    if (ses && (opts.forceRefresh || !currentSessionScope.loggedIn || !currentSessionScope.dataSyncId)) {
+      await withTimeout(
+        opts.forceRefresh ? fetchSessionScope(ses) : ensureSessionScope(ses),
+        8000,
+        null
+      );
+    }
+
+    const browseWithRetry = async (browseId, timeoutMs = 12000) => {
+      const attempt = async () => {
+        try {
+          return await postMusic('browse', { browseId }, ses);
+        } catch (err) {
+          const msg = String(err?.message || '');
+          if (/401|403/.test(msg) && ses) {
+            await withTimeout(fetchSessionScope(ses), 6000, null);
+            return await postMusic('browse', { browseId }, ses);
+          }
+          return null;
+        }
+      };
+      return await withTimeout(attempt(), timeoutMs, null);
+    };
+
+    const fetchRecapBundle = async () => {
+      const pageData = await browseWithRetry('FEmusic_recap', 12000);
+      if (!pageData) {
+        return {
+          officialRecapMinutes: null,
+          recapSongs: [],
+          recapArtists: [],
+          recapAlbums: [],
+          recapGenres: [],
+          recapPlaylistsFetched: 0
+        };
+      }
+      const parsed = parseRecapPageData(pageData);
+      let playlistsFetched = 0;
+      const topPlaylists = parsed.playlistCandidates.slice(0, PEAK_MAX_RECAP_PLAYLISTS);
+
+      for (const pl of topPlaylists) {
+        const plData = await browseWithRetry(pl.browseId, 10000);
+        if (!plData) continue;
+        playlistsFetched++;
+        const plHeadline = extractRecapHeadlineMinutes(plData);
+        if (plHeadline !== null && (parsed.officialRecapMinutes === null || plHeadline > parsed.officialRecapMinutes)) {
+          parsed.officialRecapMinutes = plHeadline;
+        }
+        const firstPage = parsePlaylistResponse(plData, pl.browseId);
+        const plSongs = Array.isArray(firstPage?.songs) ? [...firstPage.songs] : [];
+
+        const seenPlTokens = new Set();
+        let token = extractNextContinuationToken(plData);
+        let p = 1;
+        while (token && !seenPlTokens.has(token) && p < PEAK_MAX_RECAP_PLAYLIST_PAGES) {
+          seenPlTokens.add(token);
+          p++;
+          const contData = await withTimeout(getBrowseContinuation(token, ses), 8000, null);
+          if (!contData) break;
+          const contParsed = parsePlaylistResponse(contData, pl.browseId);
+          if (contParsed && Array.isArray(contParsed.songs)) {
+            plSongs.push(...contParsed.songs);
+          }
+          token = extractNextContinuationToken(contData);
+        }
+
+        const totalPl = plSongs.length;
+        plSongs.forEach((s, idx) => {
+          if (!s || !s.videoId) return;
+          const durSec = Number(s.duration) || 210;
+          parsed.recapSongs.push({
+            ...s,
+            durationMs: s._durationUnverified ? 210000 : Math.max(0, Math.round(durSec * 1000)),
+            weight: Math.max(1, Math.min(30, totalPl - idx))
+          });
+        });
+      }
+
+      return {
+        officialRecapMinutes: parsed.officialRecapMinutes,
+        recapSongs: parsed.recapSongs,
+        recapArtists: parsed.recapArtists,
+        recapAlbums: parsed.recapAlbums,
+        recapGenres: parsed.recapGenres,
+        recapPlaylistsFetched: playlistsFetched
+      };
+    };
+
+    const fetchDeepHistory = async () => {
+      const deadline = Date.now() + 20000;
+      const firstData = await browseWithRetry('FEmusic_history', 12000);
+      if (!firstData) return { rows: [], pages: 0 };
+
+      const rows = parseHistoryOccurrences(firstData);
+      const seenTokens = new Set();
+      let token = extractNextContinuationToken(firstData);
+      let pages = 1;
+
+      while (
+        token &&
+        !seenTokens.has(token) &&
+        pages < PEAK_MAX_HISTORY_PAGES &&
+        rows.length < PEAK_MAX_HISTORY_ROWS &&
+        Date.now() < deadline
+      ) {
+        seenTokens.add(token);
+        const remainingMs = Math.max(2500, Math.min(10000, deadline - Date.now()));
+        const contData = await withTimeout(getBrowseContinuation(token, ses), remainingMs, null);
+        if (!contData) break;
+        pages++;
+        const nextRows = parseHistoryOccurrences(contData);
+        if (nextRows.length === 0) break;
+        for (const row of nextRows) {
+          rows.push(row);
+          if (rows.length >= PEAK_MAX_HISTORY_ROWS) break;
+        }
+        token = extractNextContinuationToken(contData);
+      }
+
+      return { rows, pages };
+    };
+
+    const fetchLikedPool = async () => {
+      const runForBrowseId = async (browseId) => {
+        const firstData = await browseWithRetry(browseId, 12000);
+        if (!firstData) return [];
+        const firstParsed = parsePlaylistResponse(firstData, browseId);
+        const songs = [];
+        const seenIds = new Set();
+        const addList = (list) => {
+          if (!Array.isArray(list)) return;
+          for (const s of list) {
+            if (!s || !s.videoId || seenIds.has(s.videoId)) continue;
+            seenIds.add(s.videoId);
+            const durSec = Number(s.duration) || 210;
+            songs.push({
+              ...s,
+              durationMs: s._durationUnverified ? 210000 : Math.max(0, Math.round(durSec * 1000))
+            });
+            if (songs.length >= PEAK_MAX_LIKED_ROWS) break;
+          }
+        };
+        addList(firstParsed?.songs);
+        if (songs.length === 0) return [];
+
+        const seenTokens = new Set();
+        let token = extractNextContinuationToken(firstData);
+        let page = 1;
+        while (token && !seenTokens.has(token) && page < PEAK_MAX_LIKED_PAGES && songs.length < PEAK_MAX_LIKED_ROWS) {
+          seenTokens.add(token);
+          page++;
+          const contData = await withTimeout(getBrowseContinuation(token, ses), 8000, null);
+          if (!contData) break;
+          const contParsed = parsePlaylistResponse(contData, browseId);
+          addList(contParsed?.songs);
+          token = extractNextContinuationToken(contData);
+        }
+        return songs;
+      };
+
+      const vllm = await runForBrowseId('VLLM');
+      if (vllm.length > 0) return vllm;
+      return await runForBrowseId('FEmusic_liked_videos');
+    };
+
+    const [recapBundle, historyBundle, likedSongs, account] = await Promise.all([
+      fetchRecapBundle(),
+      fetchDeepHistory(),
+      fetchLikedPool(),
+      withTimeout(getAccountInfo(ses), 8000, { isLoggedIn: true })
+    ]);
+
+    let homeSupplementSongs = [];
+    let officialRecapMinutes = recapBundle.officialRecapMinutes;
+    if (historyBundle.rows.length < PEAK_HOME_SUPPLEMENT_THRESHOLD || recapBundle.recapSongs.length === 0) {
+      const homeData = await browseWithRetry('FEmusic_home', 10000);
+      if (homeData) {
+        const homeParsed = parseSectionList(homeData);
+        const shelves = Array.isArray(homeParsed?.shelves) ? homeParsed.shelves : [];
+        const hasOtherData = historyBundle.rows.length > 0 || recapBundle.recapSongs.length > 0 || likedSongs.length > 0;
+        const recapShelfRe = /recap|listen again|favorite|favourite|replay/i;
+        for (const shelf of shelves) {
+          const title = String(shelf?.title || '');
+          if (!recapShelfRe.test(title)) continue;
+          if (hasOtherData && /quick pick/i.test(title)) continue;
+          const items = Array.isArray(shelf.items) ? shelf.items : [];
+          for (const item of items) {
+            if (!item || !item.videoId) continue;
+            const durSec = Number(item.duration) || 210;
+            homeSupplementSongs.push({
+              ...item,
+              durationMs: item._durationUnverified ? 210000 : Math.max(0, Math.round(durSec * 1000)),
+              fromRecapShelf: /recap/i.test(title)
+            });
+          }
+        }
+      }
+    }
+
+    return {
+      isLoggedIn: true,
+      fetchedAt,
+      officialRecapMinutes,
+      historyOccurrences: historyBundle.rows,
+      recapSongs: recapBundle.recapSongs,
+      recapArtists: recapBundle.recapArtists,
+      recapAlbums: recapBundle.recapAlbums,
+      recapGenres: recapBundle.recapGenres,
+      likedSongs,
+      homeSupplementSongs,
+      historyPagesFetched: historyBundle.pages,
+      recapPlaylistsFetched: recapBundle.recapPlaylistsFetched,
+      account: account || { isLoggedIn: true }
+    };
+  } catch (err) {
+    console.warn('[InnerTube] getYearRecapData error:', err.message);
+    return { ...emptyResult, error: err.message };
   }
 }
 
@@ -4852,6 +5450,7 @@ module.exports = {
   fetchVisitorData,
   ensureVisitorData,
   extractContinuationToken,
+  extractNextContinuationToken,
   getBrowseContinuation,
   extractIdentityTokensFromAccountMenu,
   normalizeDataSyncId,
@@ -4863,6 +5462,10 @@ module.exports = {
   parseArtistPage,
   getHistory,
   parseHistoryResponse,
+  parseHistoryOccurrences,
+  extractRecapHeadlineMinutes,
+  parseRecapPageData,
+  getYearRecapData,
   getMoodsAndGenres,
   parseMoodsAndGenresResponse,
   trackPlayback,

@@ -78,16 +78,78 @@ jobs:
           $global:LASTEXITCODE = 0
           Get-ChildItem dist | Select-Object Name, Length
 
-      - name: Publish to GitHub Releases
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name || 'v1.6.3' }}
-          name: ${{ inputs.release_name || (github.ref_type == 'tag' && github.ref_name) || 'Deja v1.6.3 — Official Release' }}
-          files: |
-            dist/*.exe
-            dist/*.blockmap
-            dist/*.apk
-            dist/latest.yml
-          generate_release_notes: true
+      - name: Publish to GitHub Releases (Race-Safe Dual-Platform)
+        shell: pwsh
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name || 'v1.8.0' }}
+          RELEASE_NAME: ${{ inputs.release_name || (github.ref_type == 'tag' && format('Deja {0} — That''s peak (Android & Windows)', github.ref_name)) || 'Deja v1.8.0 — That''s peak (Android & Windows)' }}
+        run: |
+          $tag = $env:TAG_NAME
+          $title = $env:RELEASE_NAME
+          $notesFile = "release-notes-win.md"
+          @'
+          - **That's peak · 2026 (Dual-Platform: Android & Windows PC)**: Rebuilt with the darkroom thermal false-colour visual language (`#1C1C1C` ground, chapter-rotated Lilac / Coral / Lime thermal LUT `FieldArt`, 12 fps monochrome grain, wide display typography, and sharp `0px`-radius artwork) across **8 interactive story slides** on both mobile and desktop!
+          - **Synced Cross-Platform Experience**: Android and Windows PC share the exact same UTF-8 SHA-256 account seed, deterministic theme rotation, hybrid YouTube Music merge formula, persona rules, and bidirectional idempotent **Backup JSON** listening stats sync (`Settings → Export / Import Backup`).
+          - **Listening Hours Fix (No More 1–2 Min Totals)**: Official `FEmusic_recap` headline minutes extraction, deep repeat-preserving `FEmusic_history` pagination (12 pages / 1,200 plays), paginated `VLLM` Liked Music (no longer suppressed by tiny local plays), wall-clock ms desktop playback accumulation, and safe retry handling.
+          - **Collectible Artist Trading Cards & 1080×1920 Poster**: Flip iridescent `#1–#5` artist cards in 3D, step through flush top-5 tracks with live audio previews, launch **Play 2026 Mix**, and download/share a crisp `1080×1920` PNG poster.
+          - **Legacy Android Upgrade Helper**:
+            1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
+            2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.8.0 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
+          '@ | Set-Content -Path $notesFile -Encoding UTF8
+
+          # Race-safe create-if-missing so Android & Windows workflows never collide on gh release create.
+          $exists = $false
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            $exists = $true
+          } else {
+            gh release create $tag --title $title --notes-file $notesFile --latest
+            if ($LASTEXITCODE -eq 0) {
+              $exists = $true
+            } else {
+              Start-Sleep -Seconds 3
+              gh release view $tag *> $null
+              if ($LASTEXITCODE -eq 0) {
+                $exists = $true
+              }
+            }
+          }
+          if (-not $exists) {
+            throw "Failed to create or locate GitHub Release $tag"
+          }
+          # Preserve curated notes without overwriting if Android already populated them; ensure draft=false & latest.
+          gh release edit $tag --draft=false --latest
+          if ($LASTEXITCODE -ne 0) {
+            Write-Warning "gh release edit returned $LASTEXITCODE (non-fatal if concurrent)"
+          }
+
+          # Collect Windows executables, blockmaps, auto-updater metadata, and any bundled dist/*.apk assets.
+          $files = @()
+          foreach ($pattern in @("dist/*.exe", "dist/*.blockmap", "dist/*.apk", "dist/latest.yml")) {
+            $matched = Get-ChildItem -Path $pattern -ErrorAction SilentlyContinue
+            if ($matched) {
+              $files += ($matched | Select-Object -ExpandProperty FullName)
+            }
+          }
+          $files = $files | Select-Object -Unique
+          if ($files.Count -eq 0) {
+            throw "No release assets found in dist/"
+          }
+          Write-Host "Uploading $($files.Count) assets to ${tag}:"
+          $files | ForEach-Object { Write-Host "  - $(Split-Path $_ -Leaf)" }
+
+          $uploaded = $false
+          for ($attempt = 1; $attempt -le 3; $attempt++) {
+            & gh release upload $tag @files --clobber
+            if ($LASTEXITCODE -eq 0) {
+              $uploaded = $true
+              break
+            }
+            Write-Warning "Upload attempt $attempt failed (exit $LASTEXITCODE); retrying in 5s..."
+            Start-Sleep -Seconds 5
+          }
+          if (-not $uploaded) {
+            throw "Failed to upload Windows release assets to $tag after 3 attempts"
+          }
+          $global:LASTEXITCODE = 0

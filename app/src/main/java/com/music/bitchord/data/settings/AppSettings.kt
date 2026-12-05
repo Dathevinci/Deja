@@ -1954,6 +1954,9 @@ object AppSettings {
         KEY_RECAP_2026_SEEN,
         KEY_RECAP_2026_BANNER_DISMISSED,
         KEY_RECAP_2026_NOTIFIED,
+        "peak_2026_seen",
+        "peak_2026_banner_dismissed",
+        "peak_2026_notified",
         "recap_2026_seen",
         "recap_2026_banner_dismissed",
         "recap_2026_notified",
@@ -2035,9 +2038,9 @@ object AppSettings {
     private const val KEY_PRIORITIZE_SYLLABLE_SYNC = "prioritize_syllable_sync"
     private const val KEY_PAXSENIX_API_KEY = "paxsenix_api_key"
     private const val KEY_REPLAY_GENRES = "replay_genres"
-    private const val KEY_RECAP_2026_SEEN = "peak_2026_seen"
-    private const val KEY_RECAP_2026_BANNER_DISMISSED = "peak_2026_banner_dismissed"
-    private const val KEY_RECAP_2026_NOTIFIED = "peak_2026_notified"
+    private const val KEY_RECAP_2026_SEEN = "peak_2026_v180_seen"
+    private const val KEY_RECAP_2026_BANNER_DISMISSED = "peak_2026_v180_banner_dismissed"
+    private const val KEY_RECAP_2026_NOTIFIED = "peak_2026_v180_notified"
     private const val KEY_FILTER_NON_MUSIC_AUDIO = "filter_non_music_audio"
     private const val KEY_LOCAL_MUSIC_SORT = "local_music_sort"
     private const val KEY_DOWNLOADED_MUSIC_SORT = "downloaded_music_sort"

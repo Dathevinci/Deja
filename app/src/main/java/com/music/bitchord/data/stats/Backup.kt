@@ -3,12 +3,17 @@ package com.music.bitchord.data.stats
 import android.content.Context
 import android.net.Uri
 import com.music.bitchord.BuildConfig
+import com.music.bitchord.data.recap.RecapRepository
 import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.data.settings.SearchHistory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.intOrNull
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -93,17 +98,45 @@ object Backup {
                 ?.use { it.readBytes().decodeToString() }
                 ?: error("Couldn't open that file")
             val file = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
-                .getOrElse { error("That doesn't look like a BitChord backup") }
-            require(file.app == APP_TAG) { "That backup is from another app" }
-            require(file.version <= SCHEMA_VERSION) {
-                "That backup was written by a newer version of BitChord"
+                .getOrElse {
+                    // Windows Deja exports may include plain-value desktop settings alongside
+                    // identical StoredBucket[] listening arrays; decode listening cleanly.
+                    val portable = runCatching {
+                        json.decodeFromString(PortableListeningBackup.serializer(), text)
+                    }.getOrElse { error("That doesn't look like a Deja backup") }
+                    val versionPrimitive = portable.version as? JsonPrimitive
+                    val numericVersion = versionPrimitive?.takeIf { !it.isString }?.intOrNull
+                        ?: versionPrimitive?.contentOrNull?.toIntOrNull()
+                    val stringVersion = versionPrimitive?.takeIf { it.isString && numericVersion == null }
+                        ?.contentOrNull
+                        .orEmpty()
+                    BackupFile(
+                        app = portable.app,
+                        version = numericVersion ?: SCHEMA_VERSION,
+                        schemaVersion = portable.schemaVersion,
+                        versionName = portable.versionName.ifBlank { stringVersion },
+                        exportedAt = portable.exportedAt,
+                        settings = emptyMap(),
+                        listening = portable.listening,
+                    )
+                }
+            val normalizedApp = file.app.trim().lowercase(java.util.Locale.ROOT)
+            require(normalizedApp in ACCEPTED_APP_TAGS) { "That backup is from another app" }
+            val effectiveVersion = file.schemaVersion ?: file.version
+            require(effectiveVersion <= SCHEMA_VERSION) {
+                "That backup was written by a newer version of Deja"
             }
 
-            ListeningStats.importAll(file.listening)
-            AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
-            // Shares AppSettings' preference file, so it has already been
-            // overwritten by the line above — it just doesn't know yet.
-            SearchHistory.reload()
+            if (file.listening.isNotEmpty()) {
+                ListeningStats.mergeImport(file.listening)
+            }
+            if (file.settings.isNotEmpty()) {
+                AppSettings.importPrefs(file.settings.mapValues { it.value.decoded() })
+                // Shares AppSettings' preference file, so it has already been
+                // overwritten by the line above — it just doesn't know yet.
+                SearchHistory.reload()
+            }
+            RecapRepository.invalidate()
             Summary(
                 months = file.listening.size,
                 settings = file.settings.size,
@@ -122,6 +155,7 @@ object Backup {
     )
 
     private const val APP_TAG = "bitchord"
+    private val ACCEPTED_APP_TAGS = setOf("bitchord", "deja")
 
     /**
      * Bump when the shape below stops being readable by an older build. A file
@@ -134,10 +168,21 @@ object Backup {
     data class BackupFile(
         val app: String = APP_TAG,
         val version: Int = SCHEMA_VERSION,
+        val schemaVersion: Int? = null,
         /** Which build wrote it — for the reader, not for any logic here. */
         val versionName: String = "",
         val exportedAt: String = "",
         val settings: Map<String, PrefValue> = emptyMap(),
+        val listening: List<StoredBucket> = emptyList(),
+    )
+
+    @Serializable
+    private data class PortableListeningBackup(
+        val app: String = "",
+        val version: JsonElement? = null,
+        val schemaVersion: Int? = null,
+        val versionName: String = "",
+        val exportedAt: String = "",
         val listening: List<StoredBucket> = emptyList(),
     )
 

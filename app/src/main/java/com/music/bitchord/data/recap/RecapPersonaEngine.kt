@@ -85,7 +85,7 @@ object RecapPersonaEngine {
         }
 
         val normalizedGenres = topGenres.map { it.lowercase(Locale.ROOT) }
-        val minutesPerSong = if (distinctSongs > 0) totalMinutes.toFloat() / distinctSongs else 0f
+        val minutesPerSong = if (distinctSongs > 0) totalMinutes.toDouble() / distinctSongs.toDouble() else 0.0
         val resolvedPeakHour = peakHour ?: -1
 
         // 1. Late-night listener with meaningful volume
@@ -116,7 +116,7 @@ object RecapPersonaEngine {
         }
 
         // 4. Repeat-heavy track listener
-        if (distinctSongs in 1..45 && (minutesPerSong >= 9f || (totalMinutes >= 120L && distinctSongs <= 20))) {
+        if (distinctSongs in 1..45 && (minutesPerSong >= 9.0 || (totalMinutes >= 120L && distinctSongs <= 20))) {
             return RecapPersona(
                 id = "on_repeat",
                 title = "On repeat",

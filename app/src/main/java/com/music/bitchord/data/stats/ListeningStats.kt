@@ -416,6 +416,148 @@ object ListeningStats {
         }
     }
 
+    // ── Cross-Device Merge Import ──────────────────────────────────────────
+
+    /**
+     * Idempotently merges [buckets] from another device (such as Deja on Windows)
+     * into this device's monthly listening files using element-wise maximums so
+     * re-importing the same backup never double-counts listening time or plays.
+     */
+    fun mergeImport(buckets: List<StoredBucket>) {
+        if (!ready || buckets.isEmpty()) return
+        synchronized(lock) {
+            directory.mkdirs()
+            val openSnapshot = open?.takeIf { dirty }?.let { it.key to it.snapshot() }
+            if (openSnapshot != null) {
+                runCatching {
+                    writeBucketFileSync(openSnapshot.first, openSnapshot.second)
+                }.onFailure { Log.w(TAG, "Could not flush open bucket before mergeImport", it) }
+                dirty = false
+            }
+
+            buckets.forEach { incoming ->
+                val key = runCatching { YearMonth.parse(incoming.month).toString() }.getOrNull()
+                    ?: return@forEach
+                val existing = read(key)
+                val merged = if (existing == null) {
+                    incoming.copy(month = key)
+                } else {
+                    mergeBucketsByMax(key, existing, incoming)
+                }
+                runCatching {
+                    writeBucketFileSync(key, merged)
+                }.onFailure { Log.w(TAG, "Could not merge-import bucket $key", it) }
+            }
+            open = null
+            dirty = false
+            version++
+            cached = null
+        }
+    }
+
+    private fun writeBucketFileSync(key: String, snapshot: StoredBucket) {
+        val file = File(directory, "$key.json")
+        val temporary = File(directory, "$key.json.tmp")
+        temporary.writeText(json.encodeToString(StoredBucket.serializer(), snapshot))
+        if (!temporary.renameTo(file)) {
+            if (file.delete() && temporary.renameTo(file)) Unit else temporary.delete()
+        }
+    }
+
+    private fun mergeBucketsByMax(
+        key: String,
+        existing: StoredBucket,
+        incoming: StoredBucket,
+    ): StoredBucket {
+        val tracks = LinkedHashMap<String, TrackEntry>()
+        existing.tracks.forEach { entry ->
+            if (entry.id.isNotBlank()) tracks[entry.id] = entry.copy()
+        }
+        incoming.tracks.forEach { entry ->
+            if (entry.id.isBlank()) return@forEach
+            val prev = tracks[entry.id]
+            if (prev == null) {
+                tracks[entry.id] = entry.copy()
+            } else {
+                tracks[entry.id] = TrackEntry(
+                    id = prev.id,
+                    title = prev.title.ifBlank { entry.title },
+                    artist = prev.artist.ifBlank { entry.artist },
+                    album = prev.album ?: entry.album,
+                    albumId = prev.albumId ?: entry.albumId,
+                    artistId = prev.artistId ?: entry.artistId,
+                    art = prev.art ?: entry.art,
+                    ms = maxOf(prev.ms, entry.ms),
+                    plays = maxOf(prev.plays, entry.plays),
+                    last = maxOf(prev.last, entry.last),
+                )
+            }
+        }
+
+        val artists = LinkedHashMap<String, NameEntry>()
+        fun offerArtist(raw: NameEntry) {
+            val lead = primaryArtist(raw.name) ?: raw.name.trim()
+            if (lead.isBlank()) return
+            val artistKey = lead.lowercase(Locale.ROOT)
+            val prev = artists[artistKey]
+            if (prev == null) {
+                artists[artistKey] = raw.copy(name = lead, key = artistKey)
+            } else {
+                artists[artistKey] = prev.copy(
+                    art = prev.art ?: raw.art,
+                    id = prev.id ?: raw.id,
+                    ms = maxOf(prev.ms, raw.ms),
+                    plays = maxOf(prev.plays, raw.plays),
+                    key = artistKey,
+                )
+            }
+        }
+        existing.artists.forEach(::offerArtist)
+        incoming.artists.forEach(::offerArtist)
+
+        val albums = LinkedHashMap<String, NameEntry>()
+        fun offerAlbum(raw: NameEntry) {
+            val title = raw.name.trim()
+            if (title.isBlank()) return
+            val aKey = albumKey(title, raw.sub.orEmpty())
+            val prev = albums[aKey]
+            if (prev == null) {
+                albums[aKey] = raw.copy(name = title, key = aKey)
+            } else {
+                albums[aKey] = prev.copy(
+                    sub = prev.sub ?: raw.sub,
+                    art = prev.art ?: raw.art,
+                    id = prev.id ?: raw.id,
+                    ms = maxOf(prev.ms, raw.ms),
+                    plays = maxOf(prev.plays, raw.plays),
+                    key = aKey,
+                )
+            }
+        }
+        existing.albums.forEach(::offerAlbum)
+        incoming.albums.forEach(::offerAlbum)
+
+        val hours = List(24) { h ->
+            maxOf(existing.hours.getOrElse(h) { 0L }, incoming.hours.getOrElse(h) { 0L })
+        }
+
+        val days = LinkedHashMap<Int, Long>(existing.days)
+        incoming.days.forEach { (day, ms) ->
+            val current = days[day] ?: 0L
+            days[day] = maxOf(current, ms)
+        }
+
+        return StoredBucket(
+            version = maxOf(existing.version, incoming.version),
+            month = key,
+            tracks = tracks.values.toList(),
+            artists = artists.values.toList(),
+            albums = albums.values.toList(),
+            hours = hours,
+            days = days,
+        )
+    }
+
     // ── Shapes ──────────────────────────────────────────────────────────────
 
     /**

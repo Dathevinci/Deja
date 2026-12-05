@@ -1900,8 +1900,8 @@ function runBitChordArchitectureTests() {
   assert.ok(nshCode.includes('!macro customWelcomePage'), 'installer.nsh must define customWelcomePage macro');
   assert.ok(nshCode.includes('BrandingText "DEJA v${VERSION} // 2-BIT UI"'), 'installer.nsh must set 2-Bit versioned BrandingText');
 
-  // 20. Authentic Deja Desktop UI, Branding & Feature Parity Verification (v1.6.3)
-  assert.strictEqual(pkgJson.version, '1.6.3', 'package.json version must be 1.6.3');
+  // 20. Authentic Deja Desktop UI, Branding & Feature Parity Verification (v1.8.0)
+  assert.strictEqual(pkgJson.version, '1.8.0', 'package.json version must be 1.8.0');
   assert.ok(fs.existsSync(path.join(__dirname, '../assets/Logo.svg')), 'Official Deja Logo.svg must exist in assets/');
   assert.ok(fs.existsSync(path.join(__dirname, '../assets/LogoTransparent.svg')), 'Official Deja LogoTransparent.svg must exist in assets/');
   const logoSvgContent = fs.readFileSync(path.join(__dirname, '../assets/Logo.svg'), 'utf8');
@@ -2125,16 +2125,16 @@ function runBitChordArchitectureTests() {
       'docs/script.js must resolve uploaded release assets across non-prerelease releases with fallback'
     );
     assert.ok(mainCode.includes("a.state === 'uploaded'") && mainCode.includes('^Deja\\.Setup\\.\\d+.*\\.exe$'), 'main.js checkGitHubReleaseUpdate must filter uploaded assets and prioritize versioned Deja.Setup installer');
-    assert.ok(readmeCode.includes(`v${pkgJson.version}/Deja.Setup.${pkgJson.version}.exe`) && readmeCode.includes(`v${pkgJson.version}/Deja.apk`) && readmeCode.includes(`v${pkgJson.version}/Deja-arm64-v8a.apk`), 'README.md must link to v1.6.3 Windows and Android release assets');
+    assert.ok(readmeCode.includes(`v${pkgJson.version}/Deja.Setup.${pkgJson.version}.exe`) && readmeCode.includes(`v${pkgJson.version}/Deja.apk`) && readmeCode.includes(`v${pkgJson.version}/Deja-arm64-v8a.apk`), 'README.md must link to v1.8.0 Windows and Android release assets');
     assert.ok(releaseYmlCode.includes('dist/*.apk') && releaseYmlCode.includes('Deja.Portable.exe') && releaseYmlCode.includes('--publish never') && releaseYmlCode.includes('$global:LASTEXITCODE = 0'), 'release.yml must include Android APKs, portable aliases, --publish never, and LASTEXITCODE reset');
-    assert.ok(androidYmlCode.includes('LATEST_TAG') && androidYmlCode.includes('v1.6.3') && androidYmlCode.includes('v1.6.2') && androidYmlCode.includes('v1.6.1') && androidYmlCode.includes('v1.6.0'), 'android.yml must upload APKs to latest release tag, v1.6.3, v1.6.2, v1.6.1, and v1.6.0');
+    assert.ok(androidYmlCode.includes('LATEST_TAG') && androidYmlCode.includes('v1.7.1') && androidYmlCode.includes('v1.6.3') && androidYmlCode.includes('v1.6.2') && androidYmlCode.includes('v1.6.1') && androidYmlCode.includes('v1.6.0'), 'android.yml must upload APKs to latest release tag and historical releases');
 
-    // 8. Verify v1.6.0 / v1.6.1 / v1.6.2 / v1.6.3 Android Self-Updater, Discord RPC Frame Protocol, and Windows UI Performance
+    // 8. Verify v1.8.0 Dual-Platform Alignment, Android Self-Updater, Discord RPC Frame Protocol, and Windows UI Performance
     const appUpdateCheckerCode = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt'), 'utf8');
     const mainActivityKtCode = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/MainActivity.kt'), 'utf8');
     const gradleKtsCode = fs.readFileSync(path.join(__dirname, '../app/build.gradle.kts'), 'utf8');
-    assert.strictEqual(pkgJson.version, '1.6.3', 'package.json version must be bumped to 1.6.3');
-    assert.ok(gradleKtsCode.includes('versionCode = 32') && gradleKtsCode.includes('versionName = "1.6.3"'), 'app/build.gradle.kts must be bumped to versionCode = 32 and versionName = "1.6.3"');
+    assert.strictEqual(pkgJson.version, '1.8.0', 'package.json version must be bumped to 1.8.0');
+    assert.ok(gradleKtsCode.includes('versionCode = 37') && gradleKtsCode.includes('versionName = "1.8.0"'), 'app/build.gradle.kts must be bumped to versionCode = 37 and versionName = "1.8.0"');
     assert.ok(gradleKtsCode.includes('applicationId = "com.deja.music"'), 'app/build.gradle.kts must use clean applicationId = "com.deja.music" so updates install cleanly without signature conflict against legacy com.music.deja');
     assert.ok(mainActivityKtCode.includes('Intent.ACTION_DELETE') && mainActivityKtCode.includes('com.music.deja'), 'MainActivity.kt must prompt to uninstall legacy com.music.deja package after installing com.deja.music');
     assert.ok(!appUpdateCheckerCode.includes('putExtra(Intent.EXTRA_RETURN_RESULT'), 'AppUpdateChecker.kt must NOT set EXTRA_RETURN_RESULT on startActivity package installer intent');
@@ -2579,10 +2579,10 @@ function runBitChordArchitectureTests() {
     );
     assert.ok(
       gradleKtsCode.includes('targetSdk = 36') &&
-      gradleKtsCode.includes('versionCode = 36') &&
-      gradleKtsCode.includes('versionName = "1.7.1"') &&
+      gradleKtsCode.includes('versionCode = 37') &&
+      gradleKtsCode.includes('versionName = "1.8.0"') &&
       gradleKtsCode.includes('useLegacyPackaging = true'),
-      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 36, versionName = "1.7.1", and jniLibs.useLegacyPackaging = true'
+      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 37, versionName = "1.8.0", and jniLibs.useLegacyPackaging = true'
     );
     assert.ok(
       updateDialogCode.includes('fun LegacyCleanupDialog(') &&
@@ -2592,10 +2592,10 @@ function runBitChordArchitectureTests() {
       'UpdateAvailableDialog.kt and MainActivity.kt must display LegacyCleanupDialog, post ACTION_DELETE after first frame, and confirm update completion in onResume'
     );
     assert.ok(
-      androidYmlCode.includes('Deja v1.7.1 [android-only]') &&
-      androidYmlCode.includes('[android-only] windows_version: 1.6.3') &&
+      androidYmlCode.includes("Deja v1.8.0 — That's peak (Android & Windows)") &&
+      !androidYmlCode.includes('[android-only]') &&
       androidYmlCode.includes('(deja://finish)'),
-      'android.yml must publish v1.7.1 as Deja v1.7.1 [android-only] with clickable (deja://finish) Step 2 link and windows_version: 1.6.3'
+      'android.yml must publish dual-platform v1.8.0 (NO [android-only] marker) with clickable (deja://finish) Step 2 link'
     );
 
     // Edge case 4: v1.6.5 Stop Music on App Clear (onTaskRemoved & stopOnTaskRemoved default true)
@@ -2634,7 +2634,13 @@ function runBitChordArchitectureTests() {
       'PlaybackService.kt onTaskRemoved must ensure started state on play, tear down partySync & crossfade synchronously, cancel watchUpgradeJob/recoveryJob/upgradeJob, clear playWhenReady, pause/stop both ExoPlayers, and invoke pauseAllPlayersAndStopSelf() + stopForeground(STOP_FOREGROUND_REMOVE)'
     );
 
-    // Edge case 5: v1.7.1 "That's peak" 2026 Cinematic Year-in-Review Story, Per-User RecapFilmLook, Editorial Share Poster, Notification & Brand Restraint
+    // Edge case 5: v1.8.0 Dual-Platform "That's peak" 2026 Thermal Story, Synced SHA-256 Parity, Listening Minutes Bug Fix & Strict Brand Compliance
+    const crypto = require('crypto');
+    const peakRecapMod = require('../src/renderer/peak-recap.js');
+    const innertubeMod = require('../src/main/innertube.js');
+    const peakRecapJsCode = fs.readFileSync(path.join(__dirname, '../src/renderer/peak-recap.js'), 'utf8');
+    const preloadJsCode = fs.readFileSync(path.join(__dirname, '../src/preload/preload.js'), 'utf8');
+    const docsIndexHtml = fs.readFileSync(path.join(__dirname, '../docs/index.html'), 'utf8');
     const recapDataDir = path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/recap');
     const recapUiDir = path.join(__dirname, '../app/src/main/java/com/music/bitchord/ui/screens/recap');
     const recapModelsKt = fs.readFileSync(path.join(recapDataDir, 'RecapModels.kt'), 'utf8');
@@ -2649,6 +2655,8 @@ function runBitChordArchitectureTests() {
     const recapStoryKt = fs.readFileSync(path.join(recapUiDir, 'RecapStoryScreen.kt'), 'utf8');
     const recapBannersKt = fs.readFileSync(path.join(recapUiDir, 'RecapEntryBanners.kt'), 'utf8');
     const innertubeParserKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/innertube/InnertubeParser.kt'), 'utf8');
+    const listeningStatsKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/stats/ListeningStats.kt'), 'utf8');
+    const backupKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/stats/Backup.kt'), 'utf8');
     const homeScreenKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/ui/screens/HomeScreen.kt'), 'utf8');
     const libraryScreenKt = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/ui/screens/LibraryScreen.kt'), 'utf8');
     const stringsXmlCode = fs.readFileSync(path.join(__dirname, '../app/src/main/res/values/strings.xml'), 'utf8');
@@ -2656,51 +2664,68 @@ function runBitChordArchitectureTests() {
     const releaseYmlPeakCode = fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8');
     const rootPkgJson = JSON.parse(fs.readFileSync(path.join(__dirname, '../package.json'), 'utf8'));
 
+    // 5a. Android design tokens, thermal chapter themes, models & zero pixel-dependent Palette.from
     assert.ok(
       recapModelsKt.includes('const val RECAP_YEAR: Int = 2026') &&
       recapModelsKt.includes('const val RECAP_BRAND_NAME: String = "That\'s peak"') &&
-      recapModelsKt.includes('enum class RecapDataSource') &&
-      recapModelsKt.includes('enum class RecapFilmLook') &&
-      recapModelsKt.includes('NOIR_SPOTLIGHT') &&
-      recapModelsKt.includes('DARKROOM_WARM') &&
-      recapModelsKt.includes('VELVET_BLOOM') &&
-      recapModelsKt.includes('EDITORIAL_MONO') &&
-      recapModelsKt.includes('MIDNIGHT_TINT') &&
-      recapModelsKt.includes('data class RecapVisualStyle') &&
-      recapModelsKt.includes('val heroArtworkUrls: List<String>') &&
-      recapModelsKt.includes('data class RecapData') &&
-      recapModelsKt.includes('sealed interface RecapLoadState') &&
+      recapModelsKt.includes('enum class PeakChapterTheme') &&
+      recapModelsKt.includes('0xFF1C1C1CL') &&
+      recapModelsKt.includes('0xFF968EF1L') &&
+      recapModelsKt.includes('0xFFEB7D81L') &&
+      recapModelsKt.includes('0xFFC9F56CL') &&
+      recapModelsKt.includes('enum class PeakFieldKind') &&
+      recapModelsKt.includes('val seedHex: String') &&
+      recapModelsKt.includes('val needsRemoteRetry: Boolean = false') &&
+      recapModelsKt.includes('val usedOfficialRecapMinutes: Boolean = false') &&
+      !recapModelsKt.includes('RecapFilmLook') &&
       !recapModelsKt.includes('RecapVisualMotif') &&
       !recapModelsKt.includes('signatureCode'),
-      'RecapModels.kt must define RECAP_YEAR=2026, RECAP_BRAND_NAME="That\'s peak", 5 RecapFilmLook cinema grades, heroArtworkUrls, RecapData, and zero AI-slop motifs or collector codes'
+      'RecapModels.kt must define RECAP_YEAR=2026, RECAP_BRAND_NAME="That\'s peak", PeakChapterTheme (LILAC/CORAL/LIME), PeakFieldKind, seedHex, needsRemoteRetry, and zero legacy RecapFilmLook/AI-slop symbols'
     );
     assert.ok(
       recapRepoKt.includes('BROWSE_RECAP = "FEmusic_recap"') &&
       recapRepoKt.includes('BROWSE_HISTORY = "FEmusic_history"') &&
-      recapRepoKt.includes('YtMusicRepository.LIKED_MUSIC') &&
-      recapRepoKt.includes('ListeningStats.summary(ReplayPeriod.THIS_YEAR)') &&
-      recapRepoKt.includes('ListeningStats.summary(ReplayPeriod.ALL_TIME)') &&
-      recapRepoKt.includes('RecapDataSource.STARTER_PREVIEW') &&
-      recapRepoKt.includes('fun prefetchAsync(') &&
-      recapRepoKt.includes('fun invalidate()') &&
-      recapRepoKt.includes('private fun buildHeroArtworkUrls(') &&
+      recapRepoKt.includes('BROWSE_LIKED_FALLBACK = "FEmusic_liked_videos"') &&
+      recapRepoKt.includes('MAX_HISTORY_PAGES = 12') &&
+      recapRepoKt.includes('MAX_HISTORY_ROWS = 1_200') &&
+      recapRepoKt.includes('MAX_RECAP_PLAYLISTS = 3') &&
+      recapRepoKt.includes('MAX_LIKED_PAGES = 5') &&
+      recapRepoKt.includes('Innertube.ensureSessionScope()') &&
+      recapRepoKt.includes('Innertube.refreshSessionScope()') &&
+      recapRepoKt.includes('InnertubeParser.extractRecapHeadlineMinutes(') &&
+      recapRepoKt.includes('agg.isLiked && !hasSubstantialHistory -> 1') &&
+      recapRepoKt.includes('fun refreshIfRemoteNeeded(') &&
+      recapRepoKt.includes('fun refreshAsync(') &&
       !recapRepoKt.includes('!!'),
-      'RecapRepository.kt must blend YouTube Music Recap/History/Liked + local ListeningStats with heroArtworkUrls, safe STARTER_PREVIEW fallback, and zero non-null assertions'
+      'RecapRepository.kt must warm session scope, retry 401/403, deeply paginate history (12 pages/1200 rows) + liked (5 pages), parse official recap minutes, never suppress VLLM on hasLocal, and contain zero !! assertions'
     );
     assert.ok(
-      innertubeParserKt.includes('fun collectSongsWithDuplicates(root: JsonElement): List<Song>'),
-      'InnertubeParser.kt must expose collectSongsWithDuplicates for repeat-preserving history counts'
+      innertubeParserKt.includes('fun collectSongsWithDuplicates(root: JsonElement): List<Song>') &&
+      innertubeParserKt.includes('fun extractRecapHeadlineMinutes(root: JsonElement): Long?') &&
+      innertubeParserKt.includes('browseContinuationEndpoint') &&
+      innertubeParserKt.includes('defaultNavigationEndpoint'),
+      'InnertubeParser.kt must expose repeat-preserving collectSongsWithDuplicates, extractRecapHeadlineMinutes, browseContinuationEndpoint, and 6-path videoId extraction'
+    );
+    assert.ok(
+      listeningStatsKt.includes('fun mergeImport(buckets: List<StoredBucket>)') &&
+      backupKt.includes('ACCEPTED_APP_TAGS = setOf("bitchord", "deja")') &&
+      backupKt.includes('PortableListeningBackup') &&
+      backupKt.includes('val version: JsonElement? = null') &&
+      backupKt.includes('ListeningStats.mergeImport(file.listening)') &&
+      backupKt.includes('RecapRepository.invalidate()'),
+      'ListeningStats.kt and Backup.kt must support idempotent max-rule mergeImport and portable cross-platform JSON backups accepting both numeric and legacy string version'
     );
     assert.ok(
       recapStyleKt.includes('MessageDigest.getInstance("SHA-256")') &&
-      recapStyleKt.includes('Palette.from(bitmap)') &&
-      recapStyleKt.includes('ColorUtils.calculateContrast(') &&
-      recapStyleKt.includes('RecapFilmLook.entries') &&
+      !recapStyleKt.includes('Palette.from(') &&
+      recapStyleKt.includes('fun canonicalIdentity(') &&
+      recapStyleKt.includes('fun buildCanonicalSeed(') &&
+      recapPersonaKt.includes('totalMinutes.toDouble() / distinctSongs.toDouble()') &&
       recapPersonaKt.includes('fun resolveTimeVibe(') &&
       recapPersonaKt.includes('fun resolvePersona(') &&
       !recapPersonaKt.includes('Midnight Architect') &&
       !recapPersonaKt.includes('Velvet Explorer'),
-      'RecapStyleGenerator and RecapPersonaEngine must deterministically generate per-user cinema palettes, RecapFilmLook grades, and grounded human personas'
+      'RecapStyleGenerator and RecapPersonaEngine must use pure pixel-independent UTF-8 SHA-256 seeding (no Palette.from) and Double minutesPerSong matching Windows'
     );
     assert.ok(
       recapDeepLinkKt.includes('EXTRA_OPEN_RECAP_2026 = "com.deja.music.EXTRA_OPEN_RECAP_2026"') &&
@@ -2710,63 +2735,225 @@ function runBitChordArchitectureTests() {
       recapNotifierKt.includes('Manifest.permission.POST_NOTIFICATIONS') &&
       recapNotifierKt.includes('Build.VERSION_CODES.TIRAMISU') &&
       recapNotifierKt.includes('PendingIntent.FLAG_IMMUTABLE') &&
-      appSettingsKtCode.includes('val recap2026Seen = MutableStateFlow(false)') &&
-      appSettingsKtCode.includes('val recap2026BannerDismissed = MutableStateFlow(false)') &&
-      appSettingsKtCode.includes('val recap2026Notified = MutableStateFlow(false)') &&
-      appSettingsKtCode.includes('KEY_RECAP_2026_SEEN = "peak_2026_seen"'),
-      'RecapDeepLink (deja://peak + legacy deja://echoes), RecapNotifier (API 33+ safe), and AppSettings must wire one-time notification & deep-link delivery'
+      appSettingsKtCode.includes('KEY_RECAP_2026_SEEN = "peak_2026_v180_seen"') &&
+      appSettingsKtCode.includes('KEY_RECAP_2026_BANNER_DISMISSED = "peak_2026_v180_banner_dismissed"') &&
+      appSettingsKtCode.includes('KEY_RECAP_2026_NOTIFIED = "peak_2026_v180_notified"'),
+      'RecapDeepLink, RecapNotifier, and AppSettings must wire deja://peak (+ legacy deja://echoes) and bumped v1.8.0 seen/notified keys'
     );
     assert.ok(
-      recapBackdropKt.includes('fun RecapCinemaBackdrop(') &&
-      recapBackdropKt.includes('rememberFullArtworkBlurImage(') &&
-      recapBackdropKt.includes('RecapFilmLook.NOIR_SPOTLIGHT') &&
-      recapBackdropKt.includes('RecapFilmLook.DARKROOM_WARM') &&
-      recapBackdropKt.includes('RecapFilmLook.VELVET_BLOOM') &&
-      recapBackdropKt.includes('RecapFilmLook.EDITORIAL_MONO') &&
-      recapBackdropKt.includes('RecapFilmLook.MIDNIGHT_TINT') &&
-      !recapBackdropKt.includes('VINYL_GROOVES') &&
-      !recapBackdropKt.includes('HALFTONE_PULSE') &&
-      !recapBackdropKt.includes('STARDUST_GRID') &&
-      !recapBackdropKt.includes('PRISM_WAVES') &&
-      !recapBackdropKt.includes('AURORA_RIBBON') &&
-      !recapBackdropKt.includes('RecapGlassCard') &&
-      recapSlidesKt.includes('internal const val RECAP_SLIDE_COUNT = 7') &&
+      recapBackdropKt.includes('fun PeakThermalBackdrop(') &&
+      recapBackdropKt.includes('object PeakFieldEngine') &&
+      recapBackdropKt.includes('fun PeakGrainOverlay(') &&
+      recapBackdropKt.includes('BlendMode.Overlay') &&
+      recapBackdropKt.includes('PeakPortalCapsuleFrame') &&
+      recapSlidesKt.includes('internal const val RECAP_SLIDE_COUNT = 8') &&
       recapSlidesKt.includes('internal fun PeakStorySlideContent(') &&
-      recapStoryKt.includes('RecapCinemaBackdrop(') &&
+      recapSlidesKt.includes('IridescentTradingCardFront') &&
+      recapSlidesKt.includes('IridescentTradingCardBack') &&
+      recapSlidesKt.includes('TradingCardSparkle') &&
+      recapStoryKt.includes('PeakThermalBackdrop(') &&
+      recapStoryKt.includes('MorphingNowPlayingDisc(') &&
       recapStoryKt.includes('HorizontalPager(') &&
       recapStoryKt.includes('detectTapGestures(') &&
       recapStoryKt.includes('onLongPress = {}') &&
       recapStoryKt.includes('shareRecapPoster(context, recap)') &&
-      recapStoryKt.includes('onPlayMix(recap.mixPlaylistSongs)'),
-      'Recap UI must render artwork-first RecapCinemaBackdrop across all 5 RecapFilmLook grades (zero procedural doodle loops or nested glass cards), 7 editorial story slides, segmented auto-advance + hold-to-pause gestures, Share, and Play 2026 Mix'
+      recapStoryKt.includes('onPlayMix(recap.mixPlaylistSongs)') &&
+      !/\b(?:tween|snap)\s*\(/.test(recapBackdropKt + '\n' + recapSlidesKt + '\n' + recapStoryKt) &&
+      !recapPosterKt.includes('setToSaturation'),
+      'Android recap UI must render 8 thermal FieldArt + 12fps Grain slides, morphing NowPlaying pill, flippable TradingCard, explicit K2-typed tween<T>/snap<T>, and valid Canvas APIs'
     );
     assert.ok(
       recapPosterKt.includes('private const val SHARE_FOLDER = "shared"') &&
       recapPosterKt.includes('private const val SHARE_FILENAME = "deja-peak-2026.png"') &&
       recapPosterKt.includes('visualStyle: RecapVisualStyle') &&
       recapPosterKt.includes('FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)') &&
-      recapPosterKt.includes('Intent(Intent.ACTION_SEND)') &&
-      recapPosterKt.includes('Intent.FLAG_GRANT_READ_URI_PERMISSION') &&
+      recapPosterKt.includes('PorterDuff.Mode.OVERLAY') &&
       filePathsXmlCode.includes('path="shared/"'),
-      'RecapPosterRenderer.kt must write deja-peak-2026.png to cache/shared/ matching file_paths.xml with clean visualStyle param and dynamic ${context.packageName}.fileprovider'
+      'RecapPosterRenderer.kt must export 1080x1920 deja-peak-2026.png with overlay grain behind photo and dynamic FileProvider'
     );
     assert.ok(
       recapBannersKt.includes('fun RecapHomeHeroBanner(') &&
       recapBannersKt.includes('fun RecapLibraryCard(') &&
       recapBannersKt.includes('fun RecapLaunchSpotlightContent(') &&
       homeScreenKt.includes('RecapHomeHeroBanner(') &&
-      homeScreenKt.includes('key = "peak_2026_hero"') &&
       libraryScreenKt.includes('RecapLibraryCard(') &&
-      libraryScreenKt.includes('key = "peak_2026"') &&
-      mainActivityKtCode.includes('RecapNotifier.ensureChannel(this)') &&
-      mainActivityKtCode.includes('RecapDeepLink.consume(intent)') &&
-      mainActivityKtCode.includes('RecapStoryScreen(') &&
-      mainActivityKtCode.includes('RecapLaunchSpotlightContent(') &&
+      mainActivityKtCode.includes('RecapRepository.refreshIfRemoteNeeded(') &&
+      mainActivityKtCode.includes('if (ready.needsRemoteRetry) return@LaunchedEffect') &&
       manifestXmlCode.includes('android:host="peak"') &&
       manifestXmlCode.includes('android:host="echoes"'),
-      'MainActivity, HomeScreen, LibraryScreen, and AndroidManifest must wire all "That\'s peak" 2026 discovery banners, launch spotlight, notification tap, and deja://peak (+ legacy deja://echoes) deep link'
+      'MainActivity, HomeScreen, LibraryScreen, and AndroidManifest must wire all "That\'s peak" 2026 entry points and gate rollout off !needsRemoteRetry'
     );
-    // Strict brand compliance check across all recap files, peak_* strings, and v1.7.1 release notes
+
+    // 5b. Windows desktop IPC, UI, story overlay, Replay fix & backup schema checks
+    assert.ok(
+      mainCode.includes("ipcMain.handle('yt-get-year-recap'") &&
+      preloadJsCode.includes("getYearRecap: (opts) => ipcRenderer.invoke('yt-get-year-recap', opts)") &&
+      html.includes('id="sidebar-link-peak"') &&
+      html.includes('id="peak-recap-overlay"') &&
+      html.includes('id="peak-nowplaying-pill"') &&
+      html.includes('<script src="peak-recap.js"></script>') &&
+      !previewCode.includes('liveHistoryTracks') &&
+      !previewCode.includes('Math.max(1420') &&
+      previewCode.includes('schemaVersion: 1') &&
+      previewCode.includes("versionName: '1.8.0'") &&
+      previewCode.includes('deja-thats-peak-'),
+      'Windows desktop must expose yt-get-year-recap IPC, render 8-slide theatre overlay, load peak-recap.js, fix liveHistoryTracks/fake 1420 min, export portable backup v1.8.0, and download deja-thats-peak-2026.png'
+    );
+
+    // 5c. Behavioral regression tests: listening minutes 1-2 min bug MUST stay fixed!
+    assert.strictEqual(typeof peakRecapMod.buildYearRecapSnapshot, 'function');
+    assert.strictEqual(typeof peakRecapMod.computeCanonicalSeed, 'function');
+    assert.strictEqual(typeof innertubeMod.extractRecapHeadlineMinutes, 'function');
+    assert.strictEqual(typeof innertubeMod.extractNextContinuationToken, 'function');
+    assert.strictEqual(typeof innertubeMod.parseHistoryOccurrences, 'function');
+
+    const tinyLocalBuckets = [{
+      version: 1,
+      month: '2026-12',
+      tracks: [{ id: 'vid00000001', title: 'Track 1', artist: 'Artist A', ms: 90000, plays: 1, last: 1796500000000 }],
+      artists: [{ name: 'Artist A', ms: 90000, plays: 1, key: 'artist a' }],
+      albums: [],
+      hours: Array.from({ length: 24 }, (_, h) => (h === 23 ? 90000 : 0)),
+      days: { '5': 90000 }
+    }];
+    const ytHistory200 = Array.from({ length: 200 }, (_, i) => {
+      const k = (i % 10) + 1;
+      return { videoId: `vid000000${String(k).padStart(2, '0')}`, title: `Track ${k}`, artist: `Artist ${k <= 3 ? 'A' : k}` };
+    });
+    const histSnap = peakRecapMod.buildYearRecapSnapshot({
+      account: { isLoggedIn: true, email: 'alex@example.com', name: 'Alex' },
+      localBuckets: tinyLocalBuckets,
+      remoteData: { isLoggedIn: true, historyOccurrences: ytHistory200 }
+    });
+    assert.strictEqual(histSnap.totalMinutes, 700, '1.5m local + 200 YT history plays (missing durations -> 210s) must total 700 min, never 1-2 min');
+    assert.strictEqual(histSnap.totalHours, 11);
+    assert.strictEqual(histSnap.needsRemoteRetry, false);
+
+    const officialSnap = peakRecapMod.buildYearRecapSnapshot({
+      account: { isLoggedIn: true, email: 'alex@example.com', name: 'Alex' },
+      localBuckets: tinyLocalBuckets,
+      remoteData: { isLoggedIn: true, officialRecapMinutes: 14280, historyOccurrences: ytHistory200 }
+    });
+    assert.strictEqual(officialSnap.totalMinutes, 14280, 'Official FEmusic_recap headline minutes (14,280) must win when higher than history sample');
+    assert.strictEqual(officialSnap.usedOfficialRecapMinutes, true);
+
+    const liked120 = Array.from({ length: 120 }, (_, i) => ({
+      videoId: `lkd00000${String(i).padStart(3, '0')}`, title: `Liked ${i}`, artist: `Band ${i % 20}`, duration: 210
+    }));
+    const likedSnap = peakRecapMod.buildYearRecapSnapshot({
+      account: { isLoggedIn: true, email: 'alex@example.com', name: 'Alex' },
+      localBuckets: tinyLocalBuckets,
+      remoteData: { isLoggedIn: true, historyOccurrences: [], likedSongs: liked120 }
+    });
+    assert.ok(likedSnap.totalMinutes >= 420, `1.5m local + 120 VLLM liked tracks must NOT be suppressed by hasLocal (got ${likedSnap.totalMinutes})`);
+
+    const allTimeFallbackSnap = peakRecapMod.buildYearRecapSnapshot({
+      account: { isLoggedIn: false },
+      localBuckets: [
+        ...tinyLocalBuckets,
+        {
+          version: 1,
+          month: '2025-11',
+          tracks: [{ id: 'old00000001', title: 'Archive Track', artist: 'Archive Artist', ms: 3600000, plays: 18, last: 1764000000000 }],
+          artists: [{ name: 'Archive Artist', ms: 3600000, plays: 18, key: 'archive artist' }],
+          albums: [],
+          hours: new Array(24).fill(0),
+          days: { '12': 3600000 }
+        }
+      ],
+      remoteData: { isLoggedIn: false }
+    });
+    assert.strictEqual(allTimeFallbackSnap.usedAllTimeFallback, true, 'Tiny 2026 local stats (<5m) must fall back to rich all-time local history (>=10m & >3x)');
+    assert.ok(allTimeFallbackSnap.totalMinutes >= 61, `Expected >=61 min after all-time fallback, got ${allTimeFallbackSnap.totalMinutes}`);
+
+    const emptyRemoteSignedIn = peakRecapMod.buildYearRecapSnapshot({
+      account: { isLoggedIn: true, email: 'alex@example.com' },
+      localBuckets: tinyLocalBuckets,
+      remoteData: { isLoggedIn: true, historyOccurrences: [], recapSongs: [], likedSongs: [] }
+    });
+    assert.strictEqual(emptyRemoteSignedIn.needsRemoteRetry, true, 'Signed-in snapshot with empty remote fetch must flag needsRemoteRetry');
+
+    // InnerTube recap headline parser, strictly forward continuation token, duplicate-preserving history
+    assert.strictEqual(
+      innertubeMod.extractRecapHeadlineMinutes({
+        header: { subtitle: { runs: [{ text: 'You listened for 14,280 minutes this year' }] } },
+        contents: [
+          { musicResponsiveListItemRenderer: { flexColumns: [{ musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: '100,000 Hours' }] } } }] } },
+          { footer: { runs: [{ text: 'Updated 2 hours ago' }] } }
+        ]
+      }),
+      14280
+    );
+    assert.strictEqual(innertubeMod.extractRecapHeadlineMinutes({ title: { runs: [{ text: '42 hrs 15 min listened' }] } }), 2535);
+    assert.strictEqual(innertubeMod.extractRecapHeadlineMinutes({ title: { runs: [{ text: '12.5K mins' }] } }), 12500);
+    assert.strictEqual(innertubeMod.extractRecapHeadlineMinutes({ title: { runs: [{ text: '5 hours ago' }] } }), null);
+    assert.strictEqual(
+      innertubeMod.extractRecapHeadlineMinutes({
+        musicResponsiveListItemRenderer: { flexColumns: [{ text: { runs: [{ text: '10,000 Hours' }] } }] }
+      }),
+      null
+    );
+    assert.strictEqual(
+      innertubeMod.extractNextContinuationToken({
+        continuations: [
+          { reloadContinuationData: { continuation: 'LOOP_TOKEN' } },
+          { nextRadioContinuationData: { continuation: 'RADIO_TOKEN' } },
+          { nextContinuationData: { continuation: 'FORWARD_TOKEN' } }
+        ]
+      }),
+      'FORWARD_TOKEN'
+    );
+    const dupHistoryRow = {
+      musicResponsiveListItemRenderer: {
+        playlistItemData: { videoId: 'dQw4w9WgXcQ' },
+        flexColumns: [
+          { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Never Gonna Give You Up' }] } } },
+          { musicResponsiveListItemFlexColumnRenderer: { text: { runs: [{ text: 'Rick Astley' }, { text: ' • ' }, { text: '3:33' }] } } }
+        ]
+      }
+    };
+    const parsedDupHistory = innertubeMod.parseHistoryOccurrences({ items: [dupHistoryRow, dupHistoryRow, dupHistoryRow] });
+    assert.strictEqual(parsedDupHistory.length, 3, 'parseHistoryOccurrences must preserve duplicate repeat plays');
+
+    // Idempotent cross-device backup merge-by-max & duration sec->ms unit math
+    const onceMerged = peakRecapMod.mergeListeningBuckets(tinyLocalBuckets, tinyLocalBuckets);
+    const twiceMerged = peakRecapMod.mergeListeningBuckets(onceMerged, tinyLocalBuckets);
+    assert.strictEqual(twiceMerged[0].tracks[0].ms, 90000, 'Double-importing identical backup must NOT double ms');
+    assert.strictEqual(twiceMerged[0].tracks[0].plays, 1, 'Double-importing identical backup must NOT double plays');
+    const recList = peakRecapMod.recordListeningSample([], { videoId: 'abc12345678', title: 'Song', artist: 'Art', duration: 240 }, 5000, { countPlay: true, nowMs: Date.UTC(2026, 11, 5, 12, 0) });
+    assert.strictEqual(recList[0].tracks[0].durationMs, 240000, 'recordListeningSample must convert track.duration seconds to ms');
+    assert.strictEqual(recList[0].tracks[0].ms, 5000);
+
+    // 5d. Cross-platform deterministic SHA-256 seed, palette rotation & persona parity
+    const parityVectors = [
+      ['alex@example.com', 'Kendrick Lamar', 'Not Like Us'],
+      ['@dj_maya', 'Daft Punk', 'Instant Crush'],
+      ['Café User 🎧', 'Björk', 'Jóga']
+    ];
+    for (const [email, artist, song] of parityVectors) {
+      const s = peakRecapMod.computeCanonicalSeed({ email }, artist, song, 'fallback', 2026);
+      const expectedCanonical = `2026|${email.trim().toLowerCase()}|${artist.trim().toLowerCase()}|${song.trim().toLowerCase()}`;
+      const digest = crypto.createHash('sha256').update(expectedCanonical, 'utf8').digest();
+      assert.strictEqual(s.seedHex, digest.subarray(0, 8).toString('hex'));
+      assert.strictEqual(s.u32, digest.readUInt32BE(0));
+      assert.strictEqual(s.u32b, digest.readUInt32BE(4));
+      assert.strictEqual(s.themeIndex, digest.readUInt32BE(0) % 3);
+      assert.strictEqual(s.fieldVariant, Math.floor(digest.readUInt32BE(0) / 3) % 2);
+      assert.strictEqual(s.fieldPhaseSec, (digest.readUInt32BE(4) % 5400) / 1000.0);
+    }
+    const refSeed = peakRecapMod.computeCanonicalSeed({ email: 'alex@example.com' }, 'Kendrick Lamar', 'Not Like Us', 'fallback', 2026);
+    assert.strictEqual(refSeed.seedHex, 'f4437a682257223b');
+    assert.strictEqual(refSeed.signatureTheme, 'lilac');
+    assert.deepStrictEqual(refSeed.chapterOrder, ['lilac', 'coral', 'lime']);
+    assert.deepStrictEqual(refSeed.slideThemes, ['lilac', 'lilac', 'coral', 'coral', 'lime', 'lime', 'coral', 'lilac']);
+    assert.strictEqual(refSeed.fieldVariant, 0);
+    assert.strictEqual(refSeed.fieldPhaseSec, 4.339);
+    assert.strictEqual(peakRecapMod.resolvePeakPersona({ isStarter: true }).id, 'fresh_start');
+    assert.strictEqual(peakRecapMod.resolvePeakPersona({ peakHour: 23, totalMinutes: 120 }).id, 'late_night_listener');
+    assert.strictEqual(peakRecapMod.resolvePeakPersona({ peakHour: 14, totalMinutes: 200, topArtistSharePercent: 30 }).id, 'front_row_fan');
+    assert.strictEqual(peakRecapMod.resolvePeakPersona({ peakHour: 14, totalMinutes: 500, distinctArtists: 30, topArtistSharePercent: 10 }).id, 'wide_horizon');
+
+    // 5e. Strict brand compliance check across Android + Windows recap files, strings, docs, and release workflows
     const peakOnlyStrings = (stringsXmlCode.match(/<string name="peak_[^"]+">[\s\S]*?<\/string>/g) || []).join('\n');
     const staleEchoesStrings = stringsXmlCode.match(/<string name="echoes_[^"]+">/g) || [];
     assert.ok(peakOnlyStrings.length > 500, 'strings.xml must define peak_* localized strings');
@@ -2774,25 +2961,34 @@ function runBitChordArchitectureTests() {
     const userFacingPeakCorpus = [
       recapModelsKt, recapPersonaKt, recapStyleKt, recapNotifierKt, recapRepoKt,
       recapBackdropKt, recapSlidesKt, recapPosterKt, recapStoryKt, recapBannersKt,
-      peakOnlyStrings, androidYmlCode
+      peakOnlyStrings, peakRecapJsCode, docsIndexHtml, androidYmlCode, releaseYmlPeakCode
     ].join('\n');
     assert.ok(
       !/wrapped/i.test(userFacingPeakCorpus + '\n' + recapDeepLinkKt),
-      'That\'s peak 2026 code, strings, notifications, and release notes must contain ZERO occurrences of the word "Wrapped"'
+      'That\'s peak 2026 Android/Windows code, strings, docs, and release workflows must contain ZERO occurrences of the word "Wrapped"'
     );
     assert.ok(
       !/deja echoes|\bechoes\b/i.test(userFacingPeakCorpus),
-      'That\'s peak 2026 user-facing code, strings, poster, notifications, and release notes must contain ZERO occurrences of "Deja Echoes" or "Echoes"'
+      'That\'s peak 2026 user-facing Android/Windows code, strings, docs, and release workflows must contain ZERO occurrences of "Deja Echoes" or "Echoes"'
     );
     assert.ok(
       !/ECHO-26|sonic\s+archetype/i.test(userFacingPeakCorpus),
       'That\'s peak 2026 must contain ZERO fake collector serial codes (ECHO-26) or "Sonic Archetype" copy'
     );
-    // Platform-specific release isolation check: Windows stays at 1.6.3 while Android bumps to v1.7.1
-    assert.strictEqual(rootPkgJson.version, '1.6.3', 'Desktop package.json version must remain 1.6.3 for Android-only v1.7.1 release');
+
+    // 5f. Dual-platform v1.8.0 release alignment checks
+    assert.strictEqual(rootPkgJson.version, '1.8.0', 'Desktop package.json version must be 1.8.0 for dual-platform release');
     assert.ok(
+      docsIndexHtml.includes('Deja.Setup.1.8.0.exe') &&
+      docsIndexHtml.includes('Deja.1.8.0.exe') &&
+      docsIndexHtml.includes('Download Deja.apk (v1.8.0)') &&
+      !docsIndexHtml.includes('1.6.3'),
+      'docs/index.html must reference v1.8.0 for all Windows installer, portable, and Android APK links/badges'
+    );
+    assert.ok(
+      !releaseYmlPeakCode.includes("github.ref_name != 'v1.8.0'") &&
       releaseYmlPeakCode.includes("github.ref_name != 'v1.7.1'"),
-      'release.yml must skip Windows desktop builds on Android-only tag v1.7.1'
+      'release.yml must build Windows desktop executables on dual-platform tag v1.8.0 while preserving legacy Android-only skip guards'
     );
 
     previewModule.CATALOGUE_TRACKS.length = 0;

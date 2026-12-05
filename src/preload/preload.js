@@ -29,6 +29,7 @@ const dejaAPI = {
   getBrowsePlaylist: (browseId) => ipcRenderer.invoke('yt-browse-playlist', browseId),
   getArtist: (browseId) => ipcRenderer.invoke('yt-browse-artist', browseId),
   getHistory: () => ipcRenderer.invoke('yt-history'),
+  getYearRecap: (opts) => ipcRenderer.invoke('yt-get-year-recap', opts),
   getMoodsAndGenres: () => ipcRenderer.invoke('yt-moods-genres'),
   trackPlayback: (data) => ipcRenderer.invoke('yt-track-playback', data),
   getNextQueue: (videoId) => ipcRenderer.invoke('yt-next-queue', videoId),

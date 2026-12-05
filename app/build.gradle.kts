@@ -80,8 +80,8 @@ android {
         // Haze falls back to a translucent scrim below that.
         minSdk = 26
         targetSdk = 36
-        versionCode = 32
-        versionName = "1.6.3"
+        versionCode = 37
+        versionName = "1.8.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -124,9 +124,9 @@ android {
         create("prod") {
             dimension = "env"
             // Matches defaultConfig — this is the package already shipped/installed.
-            // Android-only v1.7.1 bump ("That's peak" 2026 cinematic redesign) while desktop package.json remains at 1.6.3:
-            versionCode = 36
-            versionName = "1.7.1"
+            // Dual-platform v1.8.0 ("That's peak" 2026 synced Android + Windows release):
+            versionCode = 37
+            versionName = "1.8.0"
         }
     }
 

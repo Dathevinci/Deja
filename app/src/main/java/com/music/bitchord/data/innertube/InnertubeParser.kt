@@ -593,14 +593,160 @@ object InnertubeParser {
     /**
      * Token for the next page of a paged response, or null once it has run out.
      * Both the modern `continuationItemRenderer` and the older `continuations`
-     * array are in circulation, sometimes within the same account.
+     * array are in circulation, sometimes within the same account. Explicitly
+     * skips `reloadContinuationData` so pagination never loops on the same page.
      */
     fun continuationToken(root: JsonElement): String? {
-        collectRenderers(root, "continuationItemRenderer").firstOrNull()
-            .o("continuationEndpoint").o("continuationCommand").s("token")
-            ?.let { return it }
-        return collectRenderers(root, "nextContinuationData").firstOrNull().s("continuation")
+        collectRenderers(root, "continuationItemRenderer").firstNotNullOfOrNull { item ->
+            val endpoint = item.o("continuationEndpoint")
+            endpoint.o("continuationCommand").s("token")?.takeIf { it.isNotBlank() }
+                ?: endpoint.o("browseContinuationEndpoint").o("continuationCommand").s("token")?.takeIf { it.isNotBlank() }
+                ?: endpoint.o("browseContinuationEndpoint").s("token")?.takeIf { it.isNotBlank() }
+        }?.let { return it }
+        return collectRenderers(root, "nextContinuationData").firstNotNullOfOrNull { data ->
+            data.s("continuation")?.takeIf { it.isNotBlank() }
+        }
     }
+
+    /**
+     * Extracts an official YouTube Music Recap headline listening total (in minutes)
+     * from a `FEmusic_recap` browse payload when present.
+     *
+     * Skips song/track rows (`musicResponsiveListItemRenderer`) and card titles so
+     * track or playlist names like "10,000 Hours" cannot be misread as listening time.
+     * Returns null if no plausible value in `10..525_600` minutes (up to 365 days) is found.
+     */
+    fun extractRecapHeadlineMinutes(root: JsonElement): Long? {
+        val preferred = mutableListOf<Long>()
+        val fallback = mutableListOf<Long>()
+
+        fun considerText(raw: String) {
+            val text = raw.trim()
+            if (text.length < 4 || text.length > 260) return
+            val lower = text.lowercase(Locale.ROOT)
+            if (RECAP_EXCLUDE_WORDS.containsMatchIn(lower)) return
+            val parsed = parseRecapDurationMinutes(text) ?: return
+            if (parsed !in MIN_PLAUSIBLE_RECAP_MINUTES..MAX_PLAUSIBLE_RECAP_MINUTES) return
+            if (RECAP_CONTEXT_WORDS.containsMatchIn(lower)) {
+                preferred += parsed
+            } else {
+                fallback += parsed
+            }
+        }
+
+        fun walk(node: JsonElement, parentKey: String?) {
+            when (node) {
+                is JsonObject -> {
+                    for ((key, value) in node) {
+                        if (key == "musicResponsiveListItemRenderer") continue
+                        if (key == "menu" || key == "trackingParams" || key == "thumbnail" ||
+                            key == "thumbnailRenderer" || key == "loggingContext" || key == "responseContext"
+                        ) continue
+                        if (parentKey == "musicTwoRowItemRenderer" && key == "title") continue
+
+                        if (key == "runs" && value is JsonArray) {
+                            val combined = value.joinToString("") { it.s("text").orEmpty() }
+                            considerText(combined)
+                            continue
+                        }
+                        if (key == "simpleText" || key == "content") {
+                            (value as? JsonPrimitive)?.contentOrNull?.let(::considerText)
+                            continue
+                        }
+                        if (key == "label" && parentKey == "accessibilityData") {
+                            (value as? JsonPrimitive)?.contentOrNull?.let(::considerText)
+                            continue
+                        }
+                        walk(value, key)
+                    }
+                }
+                is JsonArray -> node.forEach { walk(it, parentKey) }
+                else -> Unit
+            }
+        }
+
+        walk(root, null)
+        return preferred.maxOrNull() ?: fallback.maxOrNull()
+    }
+
+    private fun parseRecapDurationMinutes(text: String): Long? {
+        val normalized = text
+            .replace('\u00A0', ' ')
+            .replace('\u202F', ' ')
+            .replace('\u2009', ' ')
+
+        // 1. Combined "42 hrs 15 min" / "1,240 hours and 30 minutes"
+        RECAP_HOURS_AND_MINUTES.find(normalized)?.let { match ->
+            val h = parseGroupedDouble(match.groupValues[1]) ?: return@let
+            val m = match.groupValues[2].toLongOrNull() ?: return@let
+            val total = kotlin.math.round(h * 60.0).toLong() + m
+            if (total in MIN_PLAUSIBLE_RECAP_MINUTES..MAX_PLAUSIBLE_RECAP_MINUTES) return total
+        }
+
+        var best: Long? = null
+        fun offer(minutes: Long) {
+            if (minutes in MIN_PLAUSIBLE_RECAP_MINUTES..MAX_PLAUSIBLE_RECAP_MINUTES) {
+                if (best == null || minutes > (best ?: 0L)) best = minutes
+            }
+        }
+
+        // 2. Shorthand K minutes ("12.5K mins")
+        RECAP_K_MINUTES.findAll(normalized).forEach { match ->
+            val value = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            offer(kotlin.math.round(value * 1_000.0).toLong())
+        }
+        // 3. Shorthand K hours ("1.2K hours")
+        RECAP_K_HOURS.findAll(normalized).forEach { match ->
+            val value = match.groupValues[1].toDoubleOrNull() ?: return@forEach
+            offer(kotlin.math.round(value * 60_000.0).toLong())
+        }
+        // 4. Explicit minutes ("14,280 minutes" / "1240 mins")
+        RECAP_MINUTES.findAll(normalized).forEach { match ->
+            val value = parseGroupedDouble(match.groupValues[1]) ?: return@forEach
+            offer(kotlin.math.round(value).toLong())
+        }
+        // 5. Explicit hours ("238 hours" / "42.5 hrs")
+        RECAP_HOURS.findAll(normalized).forEach { match ->
+            val value = parseGroupedDouble(match.groupValues[1]) ?: return@forEach
+            offer(kotlin.math.round(value * 60.0).toLong())
+        }
+        return best
+    }
+
+    private fun parseGroupedDouble(raw: String): Double? =
+        raw.replace(",", "").replace(" ", "").toDoubleOrNull()
+
+    private const val MIN_PLAUSIBLE_RECAP_MINUTES = 10L
+    const val MAX_PLAUSIBLE_RECAP_MINUTES = 525_600L
+
+    private val RECAP_EXCLUDE_WORDS = Regex(
+        """\b(ago|remaining|left|playlist|playlists|episode|episodes|album|albums|tracks?|songs?|mix|mixes|radio|podcast|podcasts|countdown|premier|live)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_CONTEXT_WORDS = Regex(
+        """\b(listened|listening|recap|2026|this year|total|played|music|time|minutes?|hours?)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_HOURS_AND_MINUTES = Regex(
+        """\b(\d{1,3}(?:,\d{3})+|\d{1,4})\s*(?:hours?|hrs?|hr|h)\s*(?:and\s+|,\s*)?(\d{1,2})\s*(?:minutes?|mins?|min|m)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_K_MINUTES = Regex(
+        """\b(\d+(?:\.\d+)?)\s*k\s*(?:minutes?|mins?|min)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_K_HOURS = Regex(
+        """\b(\d+(?:\.\d+)?)\s*k\s*(?:hours?|hrs?|hr)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_MINUTES = Regex(
+        """\b(\d{1,3}(?:,\d{3})+|\d{2,6})\s*(?:minutes?|mins?|min)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val RECAP_HOURS = Regex(
+        """\b(\d{1,3}(?:,\d{3})+|\d{1,4}(?:\.\d+)?)\s*(?:hours?|hrs?|hr)\b""",
+        RegexOption.IGNORE_CASE,
+    )
 
     // ---- Renderers ----------------------------------------------------------
 
@@ -613,14 +759,26 @@ object InnertubeParser {
         fallback: Credits = Credits(),
     ): Song? {
         if (renderer == null) return null
-        val videoId = renderer.o("playlistItemData").s("videoId")
+        val columns = renderer.a("flexColumns").orEmpty()
+        val videoId = renderer.o("playlistItemData").s("videoId")?.takeIf { it.isNotBlank() }
             ?: renderer.o("overlay")
                 .o("musicItemThumbnailOverlayRenderer").o("content")
                 .o("musicPlayButtonRenderer").o("playNavigationEndpoint")
-                .o("watchEndpoint").s("videoId")
+                .o("watchEndpoint").s("videoId")?.takeIf { it.isNotBlank() }
+            ?: renderer.o("navigationEndpoint").o("watchEndpoint").s("videoId")?.takeIf { it.isNotBlank() }
+            ?: renderer.o("defaultNavigationEndpoint").o("watchEndpoint").s("videoId")?.takeIf { it.isNotBlank() }
+            ?: columns.getOrNull(0)
+                .o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs").orEmpty()
+                .firstNotNullOfOrNull { run ->
+                    run.o("navigationEndpoint").o("watchEndpoint").s("videoId")?.takeIf { it.isNotBlank() }
+                }
+            ?: columns.getOrNull(1)
+                .o("musicResponsiveListItemFlexColumnRenderer").o("text").a("runs").orEmpty()
+                .firstNotNullOfOrNull { run ->
+                    run.o("navigationEndpoint").o("watchEndpoint").s("videoId")?.takeIf { it.isNotBlank() }
+                }
             ?: return null
 
-        val columns = renderer.a("flexColumns").orEmpty()
         val title = columns.getOrNull(0)
             .o("musicResponsiveListItemFlexColumnRenderer").o("text").runs()
         if (title.isBlank()) return null
@@ -1038,6 +1196,7 @@ object InnertubeParser {
         val email = header.o("email").runs()
             .ifBlank { header.o("email").s("simpleText").orEmpty() }
             .ifBlank { header.o("channelHandle").runs() }
+            .ifBlank { header.o("channelHandle").s("simpleText").orEmpty() }
         return Account(
             name = name,
             email = email,

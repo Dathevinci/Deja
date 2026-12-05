@@ -1255,6 +1255,7 @@ private fun BitChordApp(
     var recapPreviewSlide by remember { mutableIntStateOf(0) }
     var recapPreviewSnapshot by remember { mutableStateOf<RecapPlaybackSnapshot?>(null) }
     var recapPreviewActive by remember { mutableStateOf(false) }
+    var recapActivePreviewSong by remember { mutableStateOf<Song?>(null) }
     var recapMixStarted by remember { mutableStateOf(false) }
     var lastRecapAccountKey by remember { mutableStateOf<String?>(null) }
 
@@ -1272,13 +1273,12 @@ private fun BitChordApp(
         showNowPlaying = false
         recapPreviewSlide = 0
         recapPreviewMuted = false
+        recapActivePreviewSong = null
         recapMixStarted = false
         showRecapStory = true
         AppSettings.setRecap2026Seen(true)
         RecapNotifier.cancel(context)
-        if (RecapRepository.state.value is RecapLoadState.Idle) {
-            RecapRepository.prefetchAsync(context, account)
-        }
+        RecapRepository.refreshIfRemoteNeeded(context, account)
     }
 
     LaunchedEffect(openRecapRequested) {
@@ -1300,6 +1300,7 @@ private fun BitChordApp(
         showUpdateDialog,
     ) {
         val ready = recapReady ?: return@LaunchedEffect
+        if (ready.needsRemoteRetry) return@LaunchedEffect
         RecapNotifier.postOnceIfEligible(context, ready)
         if (
             !recapSeen &&
@@ -1322,24 +1323,32 @@ private fun BitChordApp(
         controller != null &&
         !ListenTogether.state.value.inParty
 
-    fun startRecapPreviewIfNeeded() {
+    fun startRecapPreviewSong(targetSong: Song) {
         val c = controller ?: return
-        val song = recapPreviewSong ?: return
-        if (ListenTogether.state.value.inParty || recapPreviewActive) return
-        val existingQueue = player.queue.takeIf { it.size == c.mediaItemCount }
-            ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
-        recapPreviewSnapshot = RecapPlaybackSnapshot(
-            queue = existingQueue,
-            index = c.currentMediaItemIndex,
-            positionMs = c.currentPosition.coerceAtLeast(0L),
-            wasPlaying = c.isPlaying || c.playWhenReady,
-            volume = c.volume.takeIf { it > 0f } ?: 1f,
-        )
-        recapPreviewActive = true
+        if (ListenTogether.state.value.inParty || targetSong.videoId.isBlank()) return
+        if (!recapPreviewActive) {
+            val existingQueue = player.queue.takeIf { it.size == c.mediaItemCount }
+                ?: (0 until c.mediaItemCount).map { c.getMediaItemAt(it).toSong() }
+            recapPreviewSnapshot = RecapPlaybackSnapshot(
+                queue = existingQueue,
+                index = c.currentMediaItemIndex,
+                positionMs = c.currentPosition.coerceAtLeast(0L),
+                wasPlaying = c.isPlaying || c.playWhenReady,
+                volume = c.volume.takeIf { it > 0f } ?: 1f,
+            )
+            recapPreviewActive = true
+        }
+        recapActivePreviewSong = targetSong
         scope.launch {
             c.volume = if (recapPreviewMuted) 0f else 1f
-            c.playSongs(listOf(song), 0)
+            c.playSongs(listOf(targetSong), 0)
         }
+    }
+
+    fun startRecapPreviewIfNeeded() {
+        val song = recapPreviewSong ?: return
+        if (recapPreviewActive) return
+        startRecapPreviewSong(song)
     }
 
     fun finishRecapPreview(restorePlayback: Boolean) {
@@ -1347,6 +1356,7 @@ private fun BitChordApp(
         val snapshot = recapPreviewSnapshot
         val wasPreviewing = recapPreviewActive
         recapPreviewActive = false
+        recapActivePreviewSong = null
         recapPreviewSnapshot = null
         if (c == null) return
         c.volume = snapshot?.volume ?: 1f
@@ -3615,6 +3625,8 @@ private fun BitChordApp(
                 loadState = recapState,
                 previewAvailable = recapPreviewAvailable,
                 isPreviewMuted = recapPreviewMuted,
+                previewSong = recapActivePreviewSong ?: recapPreviewSong,
+                isPreviewPlaying = recapPreviewActive,
                 onTogglePreviewMute = {
                     val nextMuted = !recapPreviewMuted
                     recapPreviewMuted = nextMuted
@@ -3624,6 +3636,13 @@ private fun BitChordApp(
                         startRecapPreviewIfNeeded()
                     }
                 },
+                onPreviewSong = { song ->
+                    recapPreviewMuted = false
+                    startRecapPreviewSong(song)
+                },
+                onRefresh = {
+                    RecapRepository.refreshAsync(context, account)
+                },
                 onSlideChanged = { slideIndex ->
                     recapPreviewSlide = slideIndex
                 },
@@ -3631,6 +3650,7 @@ private fun BitChordApp(
                     recapMixStarted = true
                     controller?.volume = recapPreviewSnapshot?.volume ?: 1f
                     recapPreviewActive = false
+                    recapActivePreviewSong = null
                     recapPreviewSnapshot = null
                     showRecapStory = false
                     if (mixSongs.isNotEmpty()) {
@@ -3656,7 +3676,7 @@ private fun BitChordApp(
                         AppSettings.setRecap2026Seen(true)
                     },
                     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-                    containerColor = Color(0xFF09090C),
+                    containerColor = Color(0xFF1C1C1C),
                     contentColor = Color.White,
                 ) {
                     RecapLaunchSpotlightContent(

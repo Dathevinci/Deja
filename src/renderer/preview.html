@@ -4,6 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Deja</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Figtree:wght@300..800&display=swap">
   <link rel="stylesheet" href="preview.css">
 </head>
 <body class="apple-dark bitchord-desktop-shell">
@@ -167,6 +170,13 @@
               <line x1="6" y1="20" x2="6" y2="14"></line>
             </svg>
             <span>Replay</span>
+          </button>
+          <button class="sidebar-link peak-sidebar-link" id="sidebar-link-peak" data-action="open-peak-recap" title="That's peak · 2026">
+            <span class="peak-sidebar-link-left">
+              <span class="peak-sidebar-dot" aria-hidden="true"></span>
+              <span>That's peak</span>
+            </span>
+            <span class="peak-sidebar-year-pill">2026</span>
           </button>
           <button class="sidebar-link" data-page="settings" id="sidebar-link-settings">
             <svg class="sidebar-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1449,6 +1459,76 @@
   <!-- Hidden file input for BitChord Backup JSON Import -->
   <input type="file" id="bitchord-backup-file-input" accept=".json,application/json" style="display: none;" />
 
+  <!-- One-time unobtrusive "That's peak · 2026" reveal prompt -->
+  <div class="peak-reveal-prompt" id="peak-reveal-prompt" data-peak-theme="lilac" role="dialog" aria-label="That's peak 2026">
+    <div class="peak-reveal-prompt__top">
+      <span class="peak-reveal-prompt__kicker">2026 · SYNCED RECAP</span>
+      <button type="button" class="peak-reveal-prompt__close" id="peak-reveal-close" aria-label="Dismiss">&times;</button>
+    </div>
+    <h3 class="peak-reveal-prompt__title">That's peak</h3>
+    <p class="peak-reveal-prompt__body" id="peak-reveal-body">Your 2026 year in music is ready on Deja.</p>
+    <div class="peak-reveal-prompt__actions">
+      <button type="button" class="peak-reveal-prompt__open" id="peak-reveal-open">Open story</button>
+      <button type="button" class="peak-reveal-prompt__later" id="peak-reveal-later">Later</button>
+    </div>
+  </div>
+
+  <!-- Full-Screen "That's peak · 2026" Interactive Story Theatre Overlay -->
+  <div class="peak-overlay" id="peak-recap-overlay" data-peak-theme="lilac" role="dialog" aria-modal="true" aria-label="That's peak 2026">
+    <div class="peak-overlay__backdrop" id="peak-overlay-backdrop"></div>
+
+    <button type="button" class="peak-desktop-nav" id="peak-nav-prev" title="Previous slide (Left arrow)" aria-label="Previous slide">
+      <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+    </button>
+
+    <div class="peak-stage-frame" id="peak-stage-frame">
+      <div class="peak-stage-logical" id="peak-stage-logical" data-peak-theme="lilac">
+        <div class="peak-progress-bar" id="peak-progress-bar" aria-hidden="true">
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="0"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="1"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="2"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="3"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="4"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="5"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="6"></span></div>
+          <div class="peak-progress-seg"><span class="peak-progress-fill" data-seg="7"></span></div>
+        </div>
+
+        <header class="peak-topbar">
+          <button type="button" class="peak-iconbtn" id="peak-btn-close" title="Close (Esc)" aria-label="Close">
+            <svg viewBox="0 0 24 24"><polyline points="15 18 9 12 15 6"></polyline></svg>
+          </button>
+
+          <div class="peak-topbar__slot">
+            <div class="peak-nowplaying is-closed" id="peak-nowplaying-pill" aria-live="polite">
+              <span class="peak-nowplaying__mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <span class="peak-eq" aria-hidden="true"><i></i><i></i><i></i></span>
+              <span class="peak-nowplaying__text" id="peak-nowplaying-text"></span>
+            </div>
+          </div>
+
+          <button type="button" class="peak-iconbtn" id="peak-btn-mute" title="Mute / unmute (M)" aria-label="Toggle audio">
+            <svg id="peak-mute-icon" viewBox="0 0 24 24">
+              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+              <path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+              <path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+            </svg>
+          </button>
+        </header>
+
+        <div class="peak-pause-badge" id="peak-pause-badge">Paused</div>
+        <div class="peak-slide-viewport" id="peak-slide-viewport"></div>
+      </div>
+    </div>
+
+    <button type="button" class="peak-desktop-nav" id="peak-nav-next" title="Next slide (Right arrow)" aria-label="Next slide">
+      <svg viewBox="0 0 24 24"><polyline points="9 18 15 12 9 6"></polyline></svg>
+    </button>
+
+    <div class="peak-overlay__keys-hint">&larr; &rarr; Navigate &middot; Space Pause &middot; M Mute &middot; Esc Close</div>
+  </div>
+
+  <script src="peak-recap.js"></script>
   <script src="preview.js"></script>
 </body>
 </html>
