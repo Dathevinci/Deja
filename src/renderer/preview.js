@@ -395,7 +395,7 @@ const CATALOGUE_TRACKS = [
     year: '2024',
     playlists: ['favorites'],
     palette: { c1: 'rgba(50, 160, 220, 0.48)', c2: 'rgba(20, 40, 90, 0.44)', c3: 'rgba(100, 200, 255, 0.40)', c4: 'rgba(10, 20, 50, 0.35)', primaryR: 50, primaryG: 160, primaryB: 220 },
-    cover: 'https://i.ytimg.com/vi/d5gf9dXHevw/hqdefault.jpg',
+    cover: 'https://i.ytimg.com/vi/WKZO-CWeOVA/hqdefault.jpg',
     lyrics: [
       { time: 3.5, text: 'I want you to stay' },
       { time: 8.1, text: '\'Til I\'m in the grave' },
@@ -2059,12 +2059,58 @@ function bootDejaApp() {
   }
 }
 
+function loadRemoteFontsNonBlocking() {
+  if (typeof window === 'undefined' || typeof document === 'undefined' || typeof fetch !== 'function') return;
+  if (document.getElementById('deja-remote-fonts-style')) return;
+  const fontsUrl = 'https://fonts.googleapis.com/css2?family=Archivo:ital,wdth,wght@0,62..125,400..900;1,62..125,400..900&family=Figtree:wght@400;500;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap';
+  const controller = typeof AbortController === 'function' ? new AbortController() : null;
+  const timeoutId = controller ? setTimeout(() => {
+    try { controller.abort(); } catch {}
+  }, 3000) : null;
+
+  try {
+    fetch(fontsUrl, {
+      mode: 'cors',
+      cache: 'force-cache',
+      signal: controller ? controller.signal : undefined
+    })
+      .then((res) => (res && res.ok ? res.text() : ''))
+      .then((cssText) => {
+        if (!cssText || !cssText.includes('@font-face') || typeof document === 'undefined') return;
+        if (document.getElementById('deja-remote-fonts-style')) return;
+        const styleEl = document.createElement('style');
+        styleEl.id = 'deja-remote-fonts-style';
+        styleEl.textContent = cssText;
+        (document.head || document.documentElement).appendChild(styleEl);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (timeoutId) clearTimeout(timeoutId);
+      });
+  } catch {
+    if (timeoutId) clearTimeout(timeoutId);
+  }
+}
+
+function scheduleRemoteFontsLoad() {
+  if (typeof window === 'undefined' || typeof document === 'undefined') return;
+  const trigger = () => {
+    setTimeout(loadRemoteFontsNonBlocking, 150);
+  };
+  if (document.readyState === 'complete') {
+    trigger();
+  } else {
+    window.addEventListener('load', trigger, { once: true });
+  }
+}
+
 if (typeof document !== 'undefined') {
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', bootDejaApp);
   } else {
     bootDejaApp();
   }
+  scheduleRemoteFontsLoad();
 }
 
 function initUI() {
@@ -8966,12 +9012,12 @@ const GRAPHIC_EQ_PRESETS_10 = {
 };
 let eq10Filters = [];
 
-function applyPlaybackSpeed(rate) {
+function applyPlaybackSpeed(rate, opts = {}) {
   const num = Number(rate);
   const clamped = Number.isFinite(num) ? Math.max(0.5, Math.min(2.0, Math.round(num * 100) / 100)) : 1.0;
   if (typeof bitchordSettings !== 'undefined') {
     bitchordSettings.playbackSpeed = clamped;
-    if (typeof saveBitChordSettings === 'function') saveBitChordSettings();
+    if (opts.persist !== false && typeof saveBitChordSettings === 'function') saveBitChordSettings();
   }
   if (typeof dejaAudio !== 'undefined' && dejaAudio) {
     try {
@@ -10029,7 +10075,7 @@ function setupEvents() {
       showToast('Playback speed reset to 1.0×');
     };
   }
-  applyPlaybackSpeed(bitchordSettings.playbackSpeed || 1.0);
+  applyPlaybackSpeed(bitchordSettings.playbackSpeed || 1.0, { persist: false });
 
   const btnToggleWeb = document.getElementById('btn-toggle-web');
   if (btnToggleWeb) {
@@ -10060,6 +10106,9 @@ function setupEvents() {
       applyAppTheme(activeTheme);
       if (prefDiscord && typeof cfg.discordRPC === 'boolean') {
         prefDiscord.checked = cfg.discordRPC;
+      }
+      if (typeof cfg.closeToTray === 'boolean') {
+        bitchordSettings.stopOnClose = !cfg.closeToTray;
       }
       if (prefTray && typeof cfg.minimizeToTray === 'boolean') {
         prefTray.checked = cfg.minimizeToTray;
@@ -10866,7 +10915,7 @@ const DEFAULT_BITCHORD_SETTINGS = {
   replayGenres: true,
   swipeToPlayNext: true,
   dontRepeatSuggestions: true,
-  stopOnClose: false,
+  stopOnClose: true,
   hideVolumeBar: false,
   hideSongStatus: false,
   appLanguage: 'English (System)',
@@ -10975,7 +11024,6 @@ function saveBitChordSettings() {
       api.setConfig({
         bitchordSettings,
         theme: bitchordSettings.themeMode || 'dark',
-        closeToTray: !bitchordSettings.stopOnClose,
         discordRPC: bitchordSettings.discordRpc,
         discordUseDetails: bitchordSettings.discordUseDetails,
         discordShowAudioQuality: bitchordSettings.discordShowAudioQuality,
@@ -13344,9 +13392,9 @@ function renderSettingsView(container) {
         </div>
         <div class="bitchord-settings-text">
           <div class="bitchord-settings-row-title">App Updates &amp; Version</div>
-          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.9.0 — Click to check &amp; install updates in-app</div>
+          <div class="bitchord-settings-row-sub" id="settings-update-status-sub">Deja v1.9.1 — Click to check &amp; install updates in-app</div>
         </div>
-        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.9.0</span>
+        <span class="bitchord-settings-badge green" id="settings-update-badge">v1.9.1</span>
       </div>
     `);
   }
@@ -13375,7 +13423,7 @@ function renderSettingsView(container) {
 
       <div class="bitchord-settings-colophon">
         <div>
-          <strong>deja 1.9.0</strong>
+          <strong>deja 1.9.1</strong>
           <a href="https://github.com/Dathevinci/Deja" target="_blank" rel="noopener noreferrer">GitHub</a>
           <a href="https://github.com/Dathevinci" target="_blank" rel="noopener noreferrer">Developer</a>
           <a href="https://dathevinci.github.io/Deja/" target="_blank" rel="noopener noreferrer">Website</a>
@@ -13562,7 +13610,7 @@ function renderSettingsView(container) {
             app: 'Deja',
             schemaVersion: 1,
             version: 1,
-            versionName: '1.9.0',
+            versionName: '1.9.1',
             exportedAt: new Date().toISOString(),
             settings: bitchordSettings,
             customPlaylists,
@@ -13619,11 +13667,11 @@ function renderSettingsView(container) {
               if (badge) badge.textContent = `Update v${info.latestVersion}`;
               openBitChordUpdateDialog(info);
             } else {
-              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.9.0'}).`;
+              if (sub) sub.textContent = `You are running the latest version (Deja v${info?.currentVersion || '1.9.1'}).`;
               if (badge) badge.textContent = 'Up to Date';
             }
           }).catch(() => {
-            if (sub) sub.textContent = 'Deja v1.9.0 is up to date.';
+            if (sub) sub.textContent = 'Deja v1.9.1 is up to date.';
           });
         }
       }
@@ -14941,7 +14989,7 @@ function handleBitChordUpdateProgress(prog) {
   const primaryBtn = document.getElementById('bitchord-update-btn-primary');
   const secondaryBtn = document.getElementById('bitchord-update-btn-secondary');
   const errEl = document.getElementById('bitchord-update-error');
-  const ver = latestPendingUpdateInfo?.latestVersion || '1.9.0';
+  const ver = latestPendingUpdateInfo?.latestVersion || '1.9.1';
 
   if (prog.state === 'downloading') {
     isUpdateDownloading = true;

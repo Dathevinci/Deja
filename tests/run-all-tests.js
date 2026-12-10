@@ -11,6 +11,7 @@ const runBitChordArchitectureTests = require('./bitchord-architecture.test');
 const runEdgeCaseTests = require('./edge-cases.test');
 const runInnerTubeIntegrationTests = require('./innertube-integration.test');
 const runAuthPersistenceTests = require('./auth-persistence.test');
+const runStartupReliabilityTests = require('./startup-reliability.test');
 
 console.log('====================================================');
 console.log('  Deja - YouTube Music Apple Client Test Suite      ');
@@ -36,6 +37,8 @@ try {
   runInnerTubeIntegrationTests();
   console.log('');
   runAuthPersistenceTests();
+  console.log('');
+  runStartupReliabilityTests();
   console.log('');
 
   // Run live Electron CSP integration test
@@ -71,7 +74,7 @@ try {
     console.log(cspStdout.trim());
     console.log('');
     console.log('====================================================');
-    console.log('  ALL TESTS PASSED SUCCESSFULLY! (11/11 test suites)');
+    console.log('  ALL TESTS PASSED SUCCESSFULLY! (12/12 test suites)');
     console.log('====================================================');
     process.exit(0);
   });

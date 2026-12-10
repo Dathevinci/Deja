@@ -20,8 +20,11 @@ import android.content.SharedPreferences
  */
 class AuthStore(context: Context) {
 
-    private val prefs: SharedPreferences =
-        EncryptedPrefs.open(context, "bitchord_auth", "bitchord_auth_plain")
+    private val appContext: Context = context.applicationContext ?: context
+
+    private val prefs: SharedPreferences by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        EncryptedPrefs.open(appContext, "bitchord_auth", "bitchord_auth_plain")
+    }
 
     var cookie: String?
         get() = prefs.getString(KEY_COOKIE, null)

@@ -493,9 +493,18 @@ Var DejaFontTitle
 !verbose pop
 !endif
 
+!include "WinVer.nsh"
+
 ;--------------------------------
 ; 2-Bit Custom Welcome, Finish & Header Hooks for electron-builder
 ;--------------------------------
+!macro customInit
+  ${IfNot} ${AtLeastWin10}
+    MessageBox MB_OK|MB_ICONSTOP "Deja requires Windows 10 or Windows 11 (64-bit)."
+    Quit
+  ${EndIf}
+!macroend
+
 !macro customHeader
   BrandingText "DEJA v${VERSION} // 2-BIT UI"
 !macroend

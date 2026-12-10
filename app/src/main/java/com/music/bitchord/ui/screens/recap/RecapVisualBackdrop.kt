@@ -12,7 +12,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -626,12 +625,10 @@ internal fun PeakFieldArtLayer(
         mutableStateOf<ImageBitmap>(bitmapA.asImageBitmap())
     }
 
-    DisposableEffect(bitmapA, bitmapB) {
-        onDispose {
-            if (!bitmapA.isRecycled) bitmapA.recycle()
-            if (!bitmapB.isRecycled) bitmapB.recycle()
-        }
-    }
+    // Do NOT manually call Bitmap.recycle() in DisposableEffect.onDispose:
+    // Compose's RenderThread may still draw the previous frame asynchronously,
+    // causing `Canvas: trying to use a recycled bitmap`. On API 26+ (our minSdk),
+    // Android's NativeAllocationRegistry reclaims native bitmap memory safely on GC.
 
     LaunchedEffect(kind, theme, animated, initialPhaseSec) {
         if (!animated) return@LaunchedEffect
@@ -721,11 +718,8 @@ internal fun PeakGrainOverlay(
     var jitterX by remember { mutableIntStateOf(0) }
     var jitterY by remember { mutableIntStateOf(0) }
 
-    DisposableEffect(tileBmp) {
-        onDispose {
-            if (!tileBmp.isRecycled) tileBmp.recycle()
-        }
-    }
+    // Leave tileBmp reclamation to GC / NativeAllocationRegistry (API 26+) so
+    // RenderThread never touches a recycled bitmap during AnimatedContent/sheet exit.
 
     LaunchedEffect(animated) {
         if (!animated) return@LaunchedEffect

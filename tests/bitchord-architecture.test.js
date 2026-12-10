@@ -1613,10 +1613,10 @@ function runBitChordArchitectureTests() {
   const appKtCode = fs.readFileSync(appKtPath, 'utf8');
   assert.ok(appKtCode.includes('Downloads.init(this)'), 'BitChordApplication.kt must initialize Downloads.init(this)');
   assert.ok(appKtCode.includes('ListeningStats.init(this)'), 'BitChordApplication.kt must initialize ListeningStats.init(this)');
-  assert.ok(appKtCode.includes('AudioCache.init(this)'), 'BitChordApplication.kt must initialize AudioCache.init(this)');
+  assert.ok(/AudioCache\.init\s*\(/.test(appKtCode), 'BitChordApplication.kt must initialize AudioCache.init(...)');
   assert.ok(
-    appKtCode.indexOf('AudioCache.init(this)') < appKtCode.indexOf('AudioCache.clear()'),
-    'BitChordApplication.kt must call AudioCache.init(this) before AudioCache.clear()'
+    appKtCode.search(/AudioCache\.init\s*\(/) < appKtCode.indexOf('AudioCache.clear()'),
+    'BitChordApplication.kt must call AudioCache.init(...) before AudioCache.clear()'
   );
 
   // 9.29 Verify Complete iOS Removal & Full BitChord Desktop Settings Engine (EQ + 2D Tone Pad, Sub-Modals, Lyric Translation, Backup Import/Export, Replay)
@@ -1900,8 +1900,8 @@ function runBitChordArchitectureTests() {
   assert.ok(nshCode.includes('!macro customWelcomePage'), 'installer.nsh must define customWelcomePage macro');
   assert.ok(nshCode.includes('BrandingText "DEJA v${VERSION} // 2-BIT UI"'), 'installer.nsh must set 2-Bit versioned BrandingText');
 
-  // 20. Authentic Deja Desktop UI, Branding & Feature Parity Verification (v1.9.0 Windows-only)
-  assert.strictEqual(pkgJson.version, '1.9.0', 'package.json version must be 1.9.0');
+  // 20. Authentic Deja Desktop UI, Branding & Feature Parity Verification (v1.9.1 Dual-Platform)
+  assert.strictEqual(pkgJson.version, '1.9.1', 'package.json version must be 1.9.1');
   assert.ok(fs.existsSync(path.join(__dirname, '../assets/Logo.svg')), 'Official Deja Logo.svg must exist in assets/');
   assert.ok(fs.existsSync(path.join(__dirname, '../assets/LogoTransparent.svg')), 'Official Deja LogoTransparent.svg must exist in assets/');
   const logoSvgContent = fs.readFileSync(path.join(__dirname, '../assets/Logo.svg'), 'utf8');
@@ -2112,7 +2112,7 @@ function runBitChordArchitectureTests() {
     const releaseYmlCode = fs.readFileSync(path.join(__dirname, '../.github/workflows/release.yml'), 'utf8');
     const androidYmlCode = fs.readFileSync(path.join(__dirname, '../.github/workflows/android.yml'), 'utf8');
 
-    assert.ok(gradleCode.includes('versionCode = 37') && gradleCode.includes('versionName = "1.8.0"'), 'app/build.gradle.kts must stay untouched at versionCode = 37 / versionName = "1.8.0" for Windows-only v1.9.0');
+    assert.ok(gradleCode.includes('versionCode = 38') && gradleCode.includes('versionName = "1.9.1"'), 'app/build.gradle.kts must be bumped to versionCode = 38 / versionName = "1.9.1" for dual-platform v1.9.1');
     assert.ok(docsHtml.includes(`Deja.Setup.${pkgJson.version}.exe`), 'docs/index.html must link to latest Windows installer');
     assert.ok(docsHtml.includes(`Deja.${pkgJson.version}.exe`), 'docs/index.html must link to latest Windows portable executable');
     assert.ok(docsHtml.includes('releases/latest/download/Deja.apk'), 'docs/index.html must link to Universal Android APK');
@@ -2130,8 +2130,8 @@ function runBitChordArchitectureTests() {
       readmeCode.includes(`Deja.${pkgJson.version}.exe`) &&
       readmeCode.includes('/releases/latest/download/Deja.apk') &&
       readmeCode.includes('/releases/latest/download/Deja-arm64-v8a.apk') &&
-      readmeCode.includes('v1.8.0'),
-      'README.md must link to v1.9.0 Windows executables and /releases/latest/download Android APKs labeled v1.8.0'
+      readmeCode.includes('v1.9.1'),
+      'README.md must link to v1.9.1 Windows executables and /releases/latest/download Android APKs labeled v1.9.1'
     );
     assert.ok(releaseYmlCode.includes('dist/*.apk') && releaseYmlCode.includes('Deja.Portable.exe') && releaseYmlCode.includes('--publish never') && releaseYmlCode.includes('$global:LASTEXITCODE = 0'), 'release.yml must include Android APKs, portable aliases, --publish never, and LASTEXITCODE reset');
     assert.ok(androidYmlCode.includes('LATEST_TAG') && androidYmlCode.includes('v1.7.1') && androidYmlCode.includes('v1.6.3') && androidYmlCode.includes('v1.6.2') && androidYmlCode.includes('v1.6.1') && androidYmlCode.includes('v1.6.0'), 'android.yml must upload APKs to latest release tag and historical releases');
@@ -2140,8 +2140,8 @@ function runBitChordArchitectureTests() {
     const appUpdateCheckerCode = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/data/AppUpdateChecker.kt'), 'utf8');
     const mainActivityKtCode = fs.readFileSync(path.join(__dirname, '../app/src/main/java/com/music/bitchord/MainActivity.kt'), 'utf8');
     const gradleKtsCode = fs.readFileSync(path.join(__dirname, '../app/build.gradle.kts'), 'utf8');
-    assert.strictEqual(pkgJson.version, '1.9.0', 'package.json version must be bumped to 1.9.0 (Windows-only)');
-    assert.ok(gradleKtsCode.includes('versionCode = 37') && gradleKtsCode.includes('versionName = "1.8.0"'), 'app/build.gradle.kts must stay untouched at versionCode = 37 and versionName = "1.8.0"');
+    assert.strictEqual(pkgJson.version, '1.9.1', 'package.json version must be bumped to 1.9.1 (dual-platform)');
+    assert.ok(gradleKtsCode.includes('versionCode = 38') && gradleKtsCode.includes('versionName = "1.9.1"'), 'app/build.gradle.kts must be bumped to versionCode = 38 and versionName = "1.9.1"');
     assert.ok(gradleKtsCode.includes('applicationId = "com.deja.music"'), 'app/build.gradle.kts must use clean applicationId = "com.deja.music" so updates install cleanly without signature conflict against legacy com.music.deja');
     assert.ok(mainActivityKtCode.includes('Intent.ACTION_DELETE') && mainActivityKtCode.includes('com.music.deja'), 'MainActivity.kt must prompt to uninstall legacy com.music.deja package after installing com.deja.music');
     assert.ok(!appUpdateCheckerCode.includes('putExtra(Intent.EXTRA_RETURN_RESULT'), 'AppUpdateChecker.kt must NOT set EXTRA_RETURN_RESULT on startActivity package installer intent');
@@ -2586,10 +2586,10 @@ function runBitChordArchitectureTests() {
     );
     assert.ok(
       gradleKtsCode.includes('targetSdk = 36') &&
-      gradleKtsCode.includes('versionCode = 37') &&
-      gradleKtsCode.includes('versionName = "1.8.0"') &&
+      gradleKtsCode.includes('versionCode = 38') &&
+      gradleKtsCode.includes('versionName = "1.9.1"') &&
       gradleKtsCode.includes('useLegacyPackaging = true'),
-      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 37, versionName = "1.8.0", and jniLibs.useLegacyPackaging = true'
+      'app/build.gradle.kts must keep targetSdk = 36 (for Android 13+ READ_MEDIA_AUDIO and zero targetSdk downgrade), prod versionCode = 38, versionName = "1.9.1", and jniLibs.useLegacyPackaging = true'
     );
     assert.ok(
       updateDialogCode.includes('fun LegacyCleanupDialog(') &&
@@ -2599,10 +2599,10 @@ function runBitChordArchitectureTests() {
       'UpdateAvailableDialog.kt and MainActivity.kt must display LegacyCleanupDialog, post ACTION_DELETE after first frame, and confirm update completion in onResume'
     );
     assert.ok(
-      androidYmlCode.includes("Deja v1.8.0 — That's peak (Android & Windows)") &&
+      androidYmlCode.includes('Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)') &&
       !androidYmlCode.includes('[android-only]') &&
       androidYmlCode.includes('(deja://finish)'),
-      'android.yml must publish dual-platform v1.8.0 (NO [android-only] marker) with clickable (deja://finish) Step 2 link'
+      'android.yml must publish dual-platform v1.9.1 (NO [android-only] marker) with clickable (deja://finish) Step 2 link'
     );
 
     // Edge case 4: v1.6.5 Stop Music on App Clear (onTaskRemoved & stopOnTaskRemoved default true)
@@ -2802,9 +2802,9 @@ function runBitChordArchitectureTests() {
       !previewCode.includes('liveHistoryTracks') &&
       !previewCode.includes('Math.max(1420') &&
       previewCode.includes('schemaVersion: 1') &&
-      previewCode.includes("versionName: '1.9.0'") &&
+      previewCode.includes("versionName: '1.9.1'") &&
       previewCode.includes('deja-thats-peak-'),
-      'Windows desktop must expose yt-get-year-recap IPC, render 8-slide theatre overlay, load peak-recap.js, fix liveHistoryTracks/fake 1420 min, export portable backup v1.9.0, and download deja-thats-peak-2026.png'
+      'Windows desktop must expose yt-get-year-recap IPC, render 8-slide theatre overlay, load peak-recap.js, fix liveHistoryTracks/fake 1420 min, export portable backup v1.9.1, and download deja-thats-peak-2026.png'
     );
 
     // 5c. Behavioral regression tests: listening minutes 1-2 min bug MUST stay fixed!
@@ -2983,38 +2983,40 @@ function runBitChordArchitectureTests() {
       'That\'s peak 2026 must contain ZERO fake collector serial codes (ECHO-26) or "Sonic Archetype" copy'
     );
 
-    // 5f. Windows-only v1.9.0 release alignment checks (Android preserved at v1.8.0 / versionCode = 37)
-    assert.strictEqual(rootPkgJson.version, '1.9.0', 'Desktop package.json version must be 1.9.0 for Windows-only release');
+    // 5f. Dual-platform v1.9.1 release alignment checks (Windows 1.9.1 + Android 1.9.1 / versionCode = 38)
+    assert.strictEqual(rootPkgJson.version, '1.9.1', 'Desktop package.json version must be 1.9.1 for dual-platform release');
     assert.ok(
-      gradleKtsCode.includes('versionCode = 37') &&
-      gradleKtsCode.includes('versionName = "1.8.0"'),
-      'Windows-only v1.9.0 release MUST leave app/build.gradle.kts untouched at versionCode = 37 and versionName = "1.8.0"'
+      gradleKtsCode.includes('versionCode = 38') &&
+      gradleKtsCode.includes('versionName = "1.9.1"'),
+      'Dual-platform v1.9.1 release MUST set app/build.gradle.kts to versionCode = 38 and versionName = "1.9.1"'
     );
     assert.ok(
-      docsIndexHtml.includes('Deja.Setup.1.9.0.exe') &&
-      docsIndexHtml.includes('Deja.1.9.0.exe') &&
-      docsIndexHtml.includes('Download Deja.apk (v1.8.0)') &&
+      docsIndexHtml.includes('Deja.Setup.1.9.1.exe') &&
+      docsIndexHtml.includes('Deja.1.9.1.exe') &&
+      docsIndexHtml.includes('Download Deja.apk (v1.9.1)') &&
       docsIndexHtml.includes('/releases/latest/download/Deja.apk') &&
-      !docsIndexHtml.includes('Deja.Setup.1.8.0.exe') &&
-      !docsIndexHtml.includes('Deja.1.8.0.exe') &&
+      !docsIndexHtml.includes('Deja.Setup.1.9.0.exe') &&
+      !docsIndexHtml.includes('Deja.1.9.0.exe') &&
       !docsIndexHtml.includes('1.6.3'),
-      'docs/index.html must reference v1.9.0 for Windows installer/portable links while keeping Android APK badge at v1.8.0 via /releases/latest/download/Deja.apk'
+      'docs/index.html must reference v1.9.1 for Windows installer/portable links and Android APK via /releases/latest/download/Deja.apk'
     );
     assert.ok(
-      !releaseYmlPeakCode.includes("github.ref_name != 'v1.9.0'") &&
+      !releaseYmlPeakCode.includes("github.ref_name != 'v1.9.1'") &&
       releaseYmlPeakCode.includes("github.ref_name != 'v1.7.1'") &&
-      releaseYmlPeakCode.includes('Deja v1.9.0 [windows-only] — Redesigned PC Desktop Edition') &&
-      releaseYmlPeakCode.includes('[windows-only] android_version: 1.8.0') &&
+      releaseYmlPeakCode.includes('Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)') &&
+      !releaseYmlPeakCode.includes('[windows-only]') &&
+      releaseYmlPeakCode.includes("github.ref_name == 'v1.9.0' || inputs.tag_name == 'v1.9.0'") &&
       releaseYmlPeakCode.includes('gh release download v1.8.0') &&
       releaseYmlPeakCode.includes('Deja.apk') &&
       releaseYmlPeakCode.includes('Deja-arm64-v8a.apk'),
-      'release.yml must build Windows v1.9.0 with [windows-only] android_version: 1.8.0 marker and carry forward signed v1.8.0 Android APKs'
+      'release.yml must build dual-platform v1.9.1 (NO [windows-only] marker) and keep v1.8.0 APK carry-forward strictly gated to v1.9.0'
     );
     assert.ok(
+      androidYmlCode.includes('RELEASE_TAG="v1.9.1"') &&
       androidYmlCode.includes("github.ref_name != 'v1.9.0'") &&
       androidYmlCode.includes("'[windows-only]'") &&
       androidYmlCode.includes('CURRENT_LATEST'),
-      'android.yml must skip rebuilding APK on v1.9.0 and [windows-only] commits and never hijack --latest back to v1.8.0'
+      'android.yml must publish v1.9.1 APKs while still skipping v1.9.0/[windows-only] commits and guarding --latest'
     );
 
     // 5g. v1.9.0 Windows PC Desktop Redesign Regression Suite (layout, interactions, English/Deja branding, AppUpdateChecker parity)
@@ -3051,23 +3053,23 @@ function runBitChordArchitectureTests() {
       mainCode.includes("'window-set-mini-mode'") &&
       mainCode.includes("'window-maximized-changed'") &&
       mainCode.includes("'get-discord-status'") &&
-      mainCode.includes('Deja-Desktop-Updater/1.9.0') &&
-      mainCode.includes('Deja.Setup.1.9.0.exe') &&
+      mainCode.includes('Deja-Desktop-Updater/1.9.1') &&
+      mainCode.includes('Deja.Setup.1.9.1.exe') &&
       preloadJsCode.includes('setMiniMode:') &&
       preloadJsCode.includes('getDiscordStatus:') &&
       preloadJsCode.includes('onMiniPlayerChanged:') &&
       preloadJsCode.includes('onMaximizedChanged:'),
-      'v1.9.0 main.js & preload.js must expose mini-mode, maximize state, Discord status IPCs, and 1.9.0 updater metadata'
+      'v1.9.1 main.js & preload.js must expose mini-mode, maximize state, Discord status IPCs, and 1.9.1 updater metadata'
     );
     assert.ok(
-      previewCode.includes('Deja v1.9.0') &&
-      previewCode.includes('<strong>deja 1.9.0</strong>') &&
+      previewCode.includes('Deja v1.9.1') &&
+      previewCode.includes('<strong>deja 1.9.1</strong>') &&
       previewCode.includes('deja_track_ratings_v1') &&
       previewCode.includes('GRAPHIC_EQ_PRESETS_10') &&
       previewCode.includes('openCommandPalette') &&
       previewCode.includes('openShortcutsModal') &&
       previewCode.includes('song-context-menu'),
-      'v1.9.0 preview.js must display 1.9.0 in Settings and wire ratings, 10-band EQ presets, command palette, and shortcuts modal'
+      'v1.9.1 preview.js must display 1.9.1 in Settings and wire ratings, 10-band EQ presets, command palette, and shortcuts modal'
     );
 
     // Behavioral checks on v1.9.0 desktop helpers
@@ -3150,6 +3152,14 @@ function runBitChordArchitectureTests() {
       ktBodyLower.includes('[android-only]') ||
       /target_platform:\s*android\b/.test(ktBodyLower);
     assert.strictEqual(winIsAndroidOnly, false, 'Windows updater must NOT treat v1.9.0 as Android-only');
+
+    // Dual-platform v1.9.1 release must trigger updates on BOTH Windows and Android (neither [windows-only] nor [android-only])
+    const v191TitleLower = 'Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)'.toLowerCase();
+    assert.strictEqual(
+      v191TitleLower.includes('[windows-only]') || v191TitleLower.includes('[android-only]'),
+      false,
+      'Dual-platform v1.9.1 title must NOT contain [windows-only] or [android-only] markers'
+    );
 
     previewModule.CATALOGUE_TRACKS.length = 0;
     origCatalogueSlice.forEach(t => previewModule.CATALOGUE_TRACKS.push(t));

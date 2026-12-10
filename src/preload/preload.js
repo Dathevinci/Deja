@@ -314,25 +314,51 @@ const LYRICS_STYLES = `
   }
 `;
 
-// Inject styles immediately via webFrame (immune to CSP restrictions on YouTube Music)
-try {
-  const themeCssPath = path.join(__dirname, 'apple-theme.css');
-  if (fs.existsSync(themeCssPath)) {
-    const cssContent = fs.readFileSync(themeCssPath, 'utf8');
-    if (webFrame && webFrame.insertCSS) {
-      webFrame.insertCSS(cssContent);
+function isYouTubeMusicInjectionTarget() {
+  try {
+    const loc = typeof window !== 'undefined' ? window.location : null;
+    if (!loc) return false;
+    const protocol = String(loc.protocol || '').toLowerCase();
+    const host = String(loc.hostname || '').toLowerCase();
+    // Never inject web YouTube Music CSS or MutationObservers on local file:// views (preview.html)
+    if (protocol === 'file:') return false;
+    if (protocol === 'https:') {
+      return host === 'music.youtube.com' || host === 'youtube.com' || host.endsWith('.youtube.com');
     }
+    // Allow local loopback test harness (tests/csp-runtime.test.js)
+    if (protocol === 'http:' && (host === '127.0.0.1' || host === 'localhost')) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
   }
-
-  if (webFrame && webFrame.insertCSS) {
-    webFrame.insertCSS(LYRICS_STYLES);
-  }
-} catch (e) {
-  console.warn('[Preload] webFrame.insertCSS notice:', e.message);
 }
 
-// DOM-ready initialization
+const shouldInjectAppleWebShell = isYouTubeMusicInjectionTarget();
+
+// Inject styles immediately via webFrame ONLY on YouTube Music web origins (never on file:// preview.html)
+if (shouldInjectAppleWebShell) {
+  try {
+    const themeCssPath = path.join(__dirname, 'apple-theme.css');
+    if (fs.existsSync(themeCssPath)) {
+      const cssContent = fs.readFileSync(themeCssPath, 'utf8');
+      if (webFrame && webFrame.insertCSS) {
+        webFrame.insertCSS(cssContent);
+      }
+    }
+
+    if (webFrame && webFrame.insertCSS) {
+      webFrame.insertCSS(LYRICS_STYLES);
+    }
+  } catch (e) {
+    console.warn('[Preload] webFrame.insertCSS notice:', e.message);
+  }
+}
+
+// DOM-ready initialization (ONLY for YouTube Music web origins)
 function onDOMReady() {
+  if (!isYouTubeMusicInjectionTarget()) return;
   try {
     // Initialize Deja Apple UI & Player observer directly in preload context
     // This executes safely without being blocked by website Content-Security-Policy (CSP)
@@ -343,8 +369,10 @@ function onDOMReady() {
   }
 }
 
-if (document.readyState === 'loading') {
-  window.addEventListener('DOMContentLoaded', onDOMReady);
-} else {
-  onDOMReady();
+if (shouldInjectAppleWebShell) {
+  if (document.readyState === 'loading') {
+    window.addEventListener('DOMContentLoaded', onDOMReady);
+  } else {
+    onDOMReady();
+  }
 }

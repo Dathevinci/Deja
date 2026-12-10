@@ -18,7 +18,8 @@
   --text-main: #FFFFFF;
   --text-secondary: rgba(255, 255, 255, 0.65);
   --text-muted: rgba(255, 255, 255, 0.4);
-  --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
+  --font-apple: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Consolas", "Cascadia Mono", ui-monospace, monospace;
   --apple-blur: blur(35px) saturate(190%);
 }
 
@@ -5735,8 +5736,9 @@ body.synced-lyrics-off #exp-btn-lyrics {
   --seed: #8E4DFF;
 
   /* Typography */
-  --font-display: "Plus Jakarta Sans", "Figtree", "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif;
-  --font-apple: "Figtree", "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", "Figtree", "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-apple: "Figtree", "Plus Jakarta Sans", "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Consolas", "Cascadia Mono", ui-monospace, monospace;
 
   /* M3 Expressive Dark Tonal Palette (soft tinted plum-charcoal at violet seed) */
   --m3-bg: color-mix(in oklch, var(--seed) 12%, #0F0F0F);
@@ -13198,8 +13200,8 @@ body.bitchord-desktop-shell .bitchord-settings-section-title {
   --peak-foil-ink: #080808;
 
   /* Typography */
-  --peak-font-display: Archivo, "Arial Black", "Segoe UI Black", system-ui, sans-serif;
-  --peak-font-condensed: Archivo, "Bahnschrift Condensed", "Arial Narrow", sans-serif;
+  --peak-font-display: Archivo, "Arial Black", "Segoe UI Black", "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
+  --peak-font-condensed: Archivo, "Bahnschrift Condensed", "Arial Narrow", "Segoe UI", sans-serif;
   --peak-font-body: Figtree, "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
 
   /* Motion curves (zero bounce/overshoot) */

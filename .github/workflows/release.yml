@@ -7,13 +7,13 @@ on:
   workflow_dispatch:
     inputs:
       tag_name:
-        description: 'Release tag version (e.g., v1.0.0)'
+        description: 'Release tag version (e.g., v1.9.1)'
         required: false
-        default: 'v1.0.0'
+        default: 'v1.9.1'
       release_name:
         description: 'Release title'
         required: false
-        default: 'Deja v1.0.0 — Official Windows Release'
+        default: 'Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)'
 
 permissions:
   contents: write
@@ -115,33 +115,42 @@ jobs:
           Write-Host "Verified dist/latest.yml:`n$latestYml"
           $global:LASTEXITCODE = 0
 
-      - name: Publish to GitHub Releases (Race-Safe Windows-Only / Dual-Platform)
+      - name: Publish to GitHub Releases (Race-Safe Dual-Platform)
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name || 'v1.9.0' }}
-          RELEASE_NAME: ${{ inputs.release_name || (github.ref_type == 'tag' && format('Deja {0} [windows-only] — Redesigned PC Desktop Edition', github.ref_name)) || 'Deja v1.9.0 [windows-only] — Redesigned PC Desktop Edition' }}
+          TAG_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.tag_name || 'v1.9.1' }}
+          RELEASE_NAME: ${{ inputs.release_name || (github.ref_type == 'tag' && format('Deja {0} — Startup Reliability & Freeze Fix (Windows & Android)', github.ref_name)) || 'Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)' }}
         run: |
           $tag = $env:TAG_NAME
           $title = $env:RELEASE_NAME
           $notesFile = "release-notes-win.md"
           @'
-          > **Platform Notice:** `[windows-only] android_version: 1.8.0` (`target_platform: windows`) — This is a **Windows PC desktop release (`v1.9.0`)**. Android remains at **`v1.8.0`** (unchanged); signed `v1.8.0` APKs (`Deja.apk` and `Deja-arm64-v8a.apk`) are carried forward below so `/releases/latest/download/Deja.apk` stays live without prompting Android `1.8.0` users to reinstall.
+          ### What's New in Deja v1.9.1 (Windows & Android)
 
-          ### What's New in Deja v1.9.0 (Windows PC)
-          - **Material 3 Expressive Desktop Redesign**: Full clean-room visual overhaul powered by OKLCH `color-mix()` tonal surfaces across **Dark**, **Light**, **Pure Black OLED**, and **System** modes, plus subtle per-section color shifts (Violet Home, Cyan Explore, Lime Replay & Local Music, Rose Liked, Slate Deja Spot, Amber History) and optional Dynamic Cover Accent.
-          - **60fps GPU-Friendly Windows Chrome**: Native Windows 11 top-right controls (`min`/`max`/`close`), collapsible sidebar rail (`Ctrl+B`), floating 3-zone player dock with animated **sine-wave seekbar** and rotating scalloped **cookie-9 Play/Pause** button, and compact **400×118 Mini-Player** window mode (`Alt+M`).
-          - **24-Hour Listening Clock & Replay**: Sage-darkroom interactive 24-hour radial dial highlighting your peak listening hour, real duration-weighted `Listened` hours, and consecutive listening `Streak`, alongside your intact **`That's peak · 2026`** thermal story deck.
-          - **Deja Spot (Upgraded Listen Together)**: Slate-blue synchronized listening room experience with pulsing live dot, shareable invite link & one-click `Copy Link`, host indicator, and 3-bar EQ listener roster.
-          - **Full PC Desktop Ergonomics**:
-            - Unified **Search** view + **`Ctrl+K` Command Palette** and **`?` Keyboard Shortcuts** cheat-sheet modal (`Space`/`K`, `←`/`→`, `J`/`Shift+L`, `Ctrl+←`/`→`, `↑`/`↓`, `M`, `L`, `Q`, `S`, `R`, `F`, `Alt+M`, `Ctrl+B`, `Esc`).
-            - Side-by-side docked collapsible **`[Lyrics | Up Next]`** right panel with 8-provider word-synced karaoke lyrics (`Romanize`, `Translate`, `Sources`, sync offset).
-            - Sortable 7-column **Songs Table**, dedicated **Local Music** folder browser (`FLAC`/`MP3`/`M4A`/`WAV`/`OPUS`), **1–5 star track ratings** (with Smart Playlists & idempotent Backup JSON sync), and rich **right-click track context menu**.
-            - **10-Band Graphic Equalizer** (alongside 5-Band & 2D Tone Pad), **Playback Speed (`0.5×–2.0×`)**, Crossfade, ReplayGain / Loudness Normalization, and AutoMix Transitions.
-          - **Downloads**:
-            - **Windows Installer (x64):** `Deja.Setup.1.9.0.exe` (or `Deja.Setup.exe`)
-            - **Windows Portable (x64):** `Deja.1.9.0.exe` (or `Deja.Portable.exe`)
-            - **Android (unchanged at v1.8.0):** `Deja.apk` (Universal) / `Deja-arm64-v8a.apk` (ARM64)
+          This dual-platform reliability update resolves cold-start freezes, blank-window hangs, and first-launch crashes reported on both Windows PC and Android devices.
+
+          #### Windows PC Fixes
+          - **Non-Blocking Font Loading**: Removed render-blocking Google Fonts stylesheet requests from startup HTML so Deja paints immediately even on slow, filtered, or offline networks.
+          - **Safe GPU Flags & Automatic Crash Recovery**: Removed unconditional Chromium GPU override switches (`--enable-gpu-rasterization` / `--enable-zero-copy`), added automatic GPU/renderer crash recovery (`gpuSafeMode`), and guarded saved window coordinates against off-screen display bounds.
+          - **Windows 10/11 Compatibility Guard**: Installer now verifies Windows 10 or Windows 11 (64-bit) cleanly before installation.
+          - **Tray & Preload Hardening**: Prevented silent `closeToTray` traps when the tray icon is unavailable, and scoped web-mode preload theme/observer injection strictly away from local `file://` desktop views.
+
+          #### Android Fixes
+          - **Eliminated Cold-Start SQLite Race**: Audio and Canvas caches now share a single ExoPlayer `StandaloneDatabaseProvider`, removing database lock contention on fresh installs.
+          - **Non-Blocking Startup & Keystore Fallback**: Removed main-thread blocking startup waits and added a bounded timeout fallback around Android Keystore / `EncryptedSharedPreferences` initialization on OEM ROMs.
+          - **Aligned Compose, Material 3 & Haze Versions**: Synchronized Jetpack Compose, Material 3, and Haze library versions to eliminate runtime binary skew.
+          - **Safer First-Launch `That's peak` Modal & RenderThread Fix**: Stopped auto-opening the `That's peak` modal on brand-new installs with zero listening history, and removed unsafe manual `Bitmap.recycle()` calls on Compose bitmaps.
+
+          #### Downloads
+          - **Windows Installer (x64, Recommended):** `Deja.Setup.1.9.1.exe` (or `Deja.Setup.exe`)
+          - **Windows Portable (x64):** `Deja.1.9.1.exe` (or `Deja.Portable.exe`)
+          - **Android Universal APK (8.0+):** `Deja.apk`
+          - **Android ARM64 APK (8.0+):** `Deja-arm64-v8a.apk`
+
+          #### Legacy Android Upgrade Helper
+          1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
+          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.9.1 & Remove Old Copy**](deja://finish) *(if migrating from an older legacy copy)*
           '@ | Set-Content -Path $notesFile -Encoding UTF8
 
           # Race-safe create-if-missing so Android & Windows workflows never collide on gh release create.

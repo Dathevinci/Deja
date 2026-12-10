@@ -29,6 +29,11 @@ function initLiveReleaseSync() {
       if (latest.tag_name) {
         const ver = latest.tag_name.replace(/^v/i, '');
         document.querySelectorAll('.brand-badge, .footer-version-tag').forEach(el => { el.textContent = 'v' + ver; });
+        const releasePillEl = document.getElementById('hero-release-pill-text');
+        const isWinOnly = /\[windows-only\]/i.test((latest.name || '') + ' ' + (latest.body || ''));
+        if (releasePillEl && !isWinOnly) {
+          releasePillEl.textContent = `Deja v${ver} — Windows & Android`;
+        }
       }
       const findAssetAcrossReleases = (predicate) => {
         for (const rel of list) {
@@ -63,6 +68,11 @@ function initLiveReleaseSync() {
       }
       if (arm64ApkAsset && arm64ApkAsset.browser_download_url) {
         document.querySelectorAll('a[href*="Deja-arm64-v8a.apk"]').forEach(a => { a.href = arm64ApkAsset.browser_download_url; });
+        const arm64Link = document.getElementById('arm64-apk-link');
+        if (arm64Link && typeof arm64ApkAsset.size === 'number' && arm64ApkAsset.size > 0) {
+          const mb = Math.round(arm64ApkAsset.size / (1024 * 1024));
+          arm64Link.textContent = `ARM64 APK (~${mb} MB)`;
+        }
       }
     })
     .catch(() => {});

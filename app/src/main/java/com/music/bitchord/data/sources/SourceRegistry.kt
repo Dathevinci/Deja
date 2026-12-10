@@ -65,7 +65,13 @@ object SourceRegistry {
 
     private const val TAG = "BitChord"
 
-    private lateinit var prefs: SharedPreferences
+    @Volatile
+    private var prefs: SharedPreferences? = null
+
+    private val stateLock = Any()
+
+    @Volatile
+    private var initialized = false
 
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
@@ -79,23 +85,45 @@ object SourceRegistry {
      * state — a module whose index has already been fetched — keeps it across
      * tracks instead of re-probing on every resolve.
      */
+    @Volatile
     private var instances: Map<String, MusicSource> = emptyMap()
 
-    fun init(context: Context) {
-        // Same repair and degradation as AuthStore; see EncryptedPrefs.
-        prefs = EncryptedPrefs.open(context, "bitchord_sources", "bitchord_sources_plain")
+    /**
+     * Populates built-in sources (YouTube on, JioSaavn off) in memory without
+     * touching EncryptedSharedPreferences or disk, so startup callers never see
+     * an empty source list while [init] loads persisted addons on Dispatchers.IO.
+     */
+    fun seedDefaultsIfEmpty() {
+        synchronized(stateLock) {
+            if (initialized || configs.value.isNotEmpty()) return
+            publishLocked(sourcesForInit(emptyList(), forceJioSaavnOff = true), persist = false)
+        }
+    }
 
-        val stored = prefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
-        val jioOptInMigrationDone = prefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
+    fun init(context: Context) {
+        if (initialized) return
+        // Open EncryptedPrefs outside stateLock so UI reads never stall on Keystore.
+        // Same repair and degradation as AuthStore; see EncryptedPrefs.
+        val openedPrefs = EncryptedPrefs.open(context, "bitchord_sources", "bitchord_sources_plain")
+
+        val stored = openedPrefs.getString(KEY_SOURCES, null)?.let(::decodeStored) ?: emptyList()
+        val jioOptInMigrationDone = openedPrefs.getBoolean(KEY_JIOSAAVN_OPT_IN_V1, false)
         val after = sourcesForInit(stored, forceJioSaavnOff = !jioOptInMigrationDone)
+
+        val needsPersist = synchronized(stateLock) {
+            if (initialized) return
+            prefs = openedPrefs
+            initialized = true
+            publishLocked(after, persist = false)
+            after != stored || !jioOptInMigrationDone
+        }
 
         // Publish state and the migration marker in one preferences edit. If a
         // process dies after recording the marker but before recording the
         // disabled source, the next launch would otherwise believe the forced
         // opt-out had already happened and silently restore the old on state.
-        publish(after, persist = false)
-        if (after != stored || !jioOptInMigrationDone) {
-            prefs.edit()
+        if (needsPersist) {
+            openedPrefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), after))
                 .putBoolean(KEY_JIOSAAVN_OPT_IN_V1, true)
                 .apply()
@@ -279,6 +307,12 @@ object SourceRegistry {
     }
 
     private fun publish(next: List<SourceConfig>, persist: Boolean = true) {
+        synchronized(stateLock) {
+            publishLocked(next, persist)
+        }
+    }
+
+    private fun publishLocked(next: List<SourceConfig>, persist: Boolean) {
         configs.value = next
         // Rebuilt against the previous map so that an untouched source keeps
         // the instance it already had, rather than being replaced by an
@@ -298,8 +332,9 @@ object SourceRegistry {
         previous.values.filterNot { it in instances.values }
             .filterIsInstance<AddonSource>()
             .forEach { it.release() }
-        if (persist && ::prefs.isInitialized) {
-            prefs.edit()
+        val currentPrefs = prefs
+        if (persist && currentPrefs != null) {
+            currentPrefs.edit()
                 .putString(KEY_SOURCES, json.encodeToString(ListSerializer(SourceConfig.serializer()), next))
                 .apply()
         }

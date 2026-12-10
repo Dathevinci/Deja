@@ -6,6 +6,7 @@ class TrayManager {
     this.mainWindow = mainWindow;
     this.iconPath = iconPath;
     this.tray = null;
+    this.ready = false;
     this.currentTrack = {
       title: 'Deja',
       artist: 'No track playing',
@@ -13,33 +14,55 @@ class TrayManager {
     };
   }
 
+  isReady() {
+    return Boolean(this.ready && this.tray && !this.tray.isDestroyed());
+  }
+
   init() {
+    this.destroy();
     try {
+      const fs = require('fs');
       let icon = null;
-      if (this.iconPath && require('fs').existsSync(this.iconPath)) {
+      if (this.iconPath && fs.existsSync(this.iconPath)) {
         icon = nativeImage.createFromPath(this.iconPath);
       }
       if (!icon || icon.isEmpty()) {
         const pngFallback = path.join(__dirname, '../../assets/icon.png');
-        if (require('fs').existsSync(pngFallback)) {
+        if (fs.existsSync(pngFallback)) {
           icon = nativeImage.createFromPath(pngFallback);
         }
       }
       if (!icon || icon.isEmpty()) {
-        icon = nativeImage.createEmpty();
+        console.warn('[Tray] No valid tray icon asset available; skipping tray initialization.');
+        this.tray = null;
+        this.ready = false;
+        return false;
       }
 
       this.tray = new Tray(icon);
-      this.tray.setToolTip('Deja - YouTube Music (Apple Edition)');
+      if (!this.tray || this.tray.isDestroyed()) {
+        this.tray = null;
+        this.ready = false;
+        return false;
+      }
+
+      this.tray.setToolTip('Deja - YouTube Music');
 
       this.tray.on('double-click', () => {
         this.toggleWindow();
       });
 
       this.updateMenu();
+      this.ready = Boolean(this.tray && !this.tray.isDestroyed());
+      return this.ready;
     } catch (err) {
       console.warn('[Tray] Failed to initialize system tray:', err.message);
+      if (this.tray && !this.tray.isDestroyed()) {
+        try { this.tray.destroy(); } catch {}
+      }
       this.tray = null;
+      this.ready = false;
+      return false;
     }
   }
 
@@ -146,9 +169,12 @@ class TrayManager {
 
   destroy() {
     if (this.tray && !this.tray.isDestroyed()) {
-      this.tray.destroy();
-      this.tray = null;
+      try {
+        this.tray.destroy();
+      } catch {}
     }
+    this.tray = null;
+    this.ready = false;
   }
 }
 

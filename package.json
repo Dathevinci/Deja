@@ -1,6 +1,6 @@
 {
   "name": "deja",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "A clean, modern Apple Music-styled desktop client for YouTube Music.",
   "main": "src/main/main.js",
   "author": "Deja Contributors",
@@ -54,6 +54,9 @@
       "installerSidebar": "assets/installerSidebar.bmp",
       "uninstallerSidebar": "assets/uninstallerSidebar.bmp",
       "include": "assets/installer.nsh"
+    },
+    "portable": {
+      "splashImage": "assets/portableSplash.bmp"
     },
     "files": [
       "src/**/*",

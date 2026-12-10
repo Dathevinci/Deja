@@ -1301,6 +1301,13 @@ private fun BitChordApp(
     ) {
         val ready = recapReady ?: return@LaunchedEffect
         if (ready.needsRemoteRetry) return@LaunchedEffect
+        // Never auto-open the launch spotlight modal or post a recap notification
+        // for brand-new users with Starter Edition / zero listening history.
+        // The inline "That's peak" card remains accessible on Home & Library whenever tapped.
+        val hasRealListeningHistory = !ready.isStarterEdition &&
+            ready.totalMinutes > 0L &&
+            ready.topSongs.isNotEmpty()
+        if (!hasRealListeningHistory) return@LaunchedEffect
         RecapNotifier.postOnceIfEligible(context, ready)
         if (
             !recapSeen &&

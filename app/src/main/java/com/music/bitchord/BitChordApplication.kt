@@ -1,8 +1,11 @@
 package com.music.bitchord
 
 import android.app.Application
+import android.content.Context
 import androidx.annotation.OptIn
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.database.DatabaseProvider
+import androidx.media3.database.StandaloneDatabaseProvider
 import coil3.ImageLoader
 import coil3.PlatformContext
 import coil3.SingletonImageLoader
@@ -30,29 +33,21 @@ import com.music.bitchord.data.stats.ListeningStats
 import com.music.bitchord.download.Downloads
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import kotlin.concurrent.thread
 
 class BitChordApplication : Application(), SingletonImageLoader.Factory {
+
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @OptIn(UnstableApi::class)
     override fun onCreate() {
         super.onCreate()
         // PlaybackService shares this process, so seeding the cookie here means
         // stream resolution is authenticated from the first play onwards.
+        // EncryptedPrefs bounds any AndroidKeyStore/TEE call with a timeout on
+        // a background executor and degrades cleanly to MODE_PRIVATE prefs.
         authStore = AuthStore(this)
-        // Opened off the main thread, alongside everything below: none of these
-        // reads a setting or the session, and between them they are the slowest
-        // opens at startup — SourceRegistry's encrypted store most of all.
-        // Started only once [AuthStore] exists, because both encrypted stores
-        // share one keystore master key and a first launch must not have two
-        // threads racing to create it. Joined before onCreate returns, so
-        // nothing that runs after startup can see any of them half open.
-        val backgroundInit = thread(name = "startup-init") {
-            SourceRegistry.init(this)
-            InnerTubeXResolver.init(this)
-            CanvasCache.init(this)
-                    }
         // Migration-safe: an old single cookie becomes the first encrypted
         // session, while newer installs restore the profile the listener chose.
         val restoredSession = authStore.activeSession
@@ -72,9 +67,13 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
             // first would restore it into the value about to be wiped.
             restoredSession.profiles.firstOrNull { it.profileId == restoredSession.activeProfileId }
                 ?.let { Innertube.selectChannel(it.pageId, it.dataSyncId, it.authUser) }
-            CoroutineScope(Dispatchers.IO).launch { Innertube.ensureSessionScope() }
+            appScope.launch { Innertube.ensureSessionScope() }
         }
         AppSettings.init(this, authStore)
+        // Seed built-in sources (YouTube on, JioSaavn off) in memory without
+        // touching disk or Keystore so playback is immediately ready while
+        // SourceRegistry loads persisted addons asynchronously on IO.
+        SourceRegistry.seedDefaultsIfEmpty()
         // Restores a party this device is still a member of, so a process death
         // mid-session is something the rest of the party never sees. The socket
         // and the clock offset are not restored — both are re-established on
@@ -96,9 +95,6 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         ListeningStats.init(this)
         // After AppSettings, whose switch decides whether half of it runs.
         ArtistFacts.init(this)
-        // One cache directory can only be opened once per process, and
-        // PlaybackService shares this one — so it's opened here, not there.
-        AudioCache.init(this)
         // The offscreen WebView that mints a Spotify access token from the
         // listener's own session cookie needs a Context, and nothing in the
         // suspend call chain that reaches it (a track's canvas lookup) has
@@ -109,16 +105,28 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
         // untouched. Wipe both on the first launch of a higher versionCode so a
         // format or key change between builds can't serve stale or mismatched
         // bytes from a cache the new code didn't write.
-        if (AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)) {
-            AudioCache.clear()
-            SingletonImageLoader.get(this).let { loader ->
-                loader.memoryCache?.clear()
-                loader.diskCache?.clear()
-            }
-        }
+        val versionUpdated = AppSettings.consumeVersionUpdate(BuildConfig.VERSION_CODE)
         // Initialize LastFM with saved settings if available
         initLastfm()
-        backgroundInit.join()
+        // One shared StandaloneDatabaseProvider for both AudioCache and CanvasCache
+        // so two SQLiteOpenHelper instances never race to create/lock exoplayer_internal.db.
+        val dbProvider = mediaDatabaseProvider(this)
+        val appContext: Context = this
+        // Run heavy startup I/O asynchronously — never block Application.onCreate()
+        // with Thread.join() so MainActivity renders its first frame immediately.
+        appScope.launch {
+            AudioCache.init(appContext, dbProvider)
+            CanvasCache.init(appContext, dbProvider)
+            if (versionUpdated) {
+                AudioCache.clear()
+                SingletonImageLoader.get(appContext).let { loader ->
+                    loader.memoryCache?.clear()
+                    loader.diskCache?.clear()
+                }
+            }
+            SourceRegistry.init(appContext)
+            InnerTubeXResolver.init(appContext)
+        }
         LegacyAppMigration.onProcessAwake(this)
     }
 
@@ -175,5 +183,16 @@ class BitChordApplication : Application(), SingletonImageLoader.Factory {
     companion object {
         lateinit var authStore: AuthStore
             private set
+
+        @Volatile
+        private var mediaDbProvider: DatabaseProvider? = null
+
+        @UnstableApi
+        fun mediaDatabaseProvider(context: Context): DatabaseProvider =
+            mediaDbProvider ?: synchronized(this) {
+                mediaDbProvider ?: StandaloneDatabaseProvider(context.applicationContext ?: context).also {
+                    mediaDbProvider = it
+                }
+            }
     }
 }

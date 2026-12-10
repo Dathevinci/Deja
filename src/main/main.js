@@ -58,11 +58,78 @@ app.userAgentFallback = CHROME_UA;
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 // Prevent Google automation detection ("This browser or app may not be secure")
 app.commandLine.appendSwitch('disable-blink-features', 'AutomationControlled');
-// v1.2 Performance & Hardware Acceleration Switches
-app.commandLine.appendSwitch('enable-gpu-rasterization');
-app.commandLine.appendSwitch('enable-zero-copy');
+// Keep audio timers active while minimized (respect Chromium's built-in GPU driver blocklist)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
-app.commandLine.appendSwitch('enable-features', 'CanvasOopRasterization,BackForwardCache');
+
+// Hardware acceleration & automatic GPU safe mode fallback (must run before app.whenReady)
+const gpuSafeModeEnabled = Boolean(
+  config.get('gpuSafeMode') ||
+  config.get('hardwareAcceleration') === false ||
+  process.argv.includes('--disable-gpu')
+);
+if (gpuSafeModeEnabled) {
+  app.disableHardwareAcceleration();
+}
+
+const GPU_CRASH_WINDOW_MS = 15000;
+const GPU_CRASH_THRESHOLD = 2;
+const gpuCrashTimestamps = [];
+const rendererCrashTimestamps = [];
+let gpuSafeRecoveryTriggered = false;
+
+function recordCrashAndCheckThreshold(timestamps, windowMs, threshold) {
+  const now = Date.now();
+  timestamps.push(now);
+  while (timestamps.length > 0 && (now - timestamps[0]) > windowMs) {
+    timestamps.shift();
+  }
+  return timestamps.length >= threshold;
+}
+
+function triggerGpuSafeModeRecovery(sourceReason) {
+  if (gpuSafeRecoveryTriggered) return;
+  gpuSafeRecoveryTriggered = true;
+  console.warn(`[GPU] Repeated crashes (${sourceReason}); persisting gpuSafeMode and disabling hardware acceleration.`);
+  try {
+    config.set({
+      hardwareAcceleration: false,
+      gpuSafeMode: true
+    });
+  } catch (err) {
+    console.error('[GPU] Failed to persist gpuSafeMode:', err.message);
+  }
+
+  if (app.isQuitting) return;
+
+  if (!gpuSafeModeEnabled && !process.argv.includes('--gpu-safe-relaunch')) {
+    try {
+      const nextArgs = process.argv
+        .slice(1)
+        .filter((arg) => arg !== '--gpu-safe-relaunch' && arg !== '--disable-gpu')
+        .concat(['--disable-gpu', '--gpu-safe-relaunch']);
+      app.relaunch({ args: nextArgs });
+      app.exit(0);
+      return;
+    } catch (err) {
+      console.error('[GPU] Failed to relaunch in GPU safe mode:', err.message);
+    }
+  }
+
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.loadFile(path.join(__dirname, '../renderer/preview.html')).catch(() => {});
+    showMainWindow('gpu-safe-recovery');
+  }
+}
+
+app.on('child-process-gone', (event, details) => {
+  if (!details || details.type !== 'GPU' || details.reason === 'clean-exit') return;
+  console.warn(`[GPU] child-process-gone (type=${details.type}, reason=${details.reason}, exitCode=${details.exitCode})`);
+  if (recordCrashAndCheckThreshold(gpuCrashTimestamps, GPU_CRASH_WINDOW_MS, GPU_CRASH_THRESHOLD)) {
+    triggerGpuSafeModeRecovery(`GPU:${details.reason}`);
+  } else if (mainWindow && !mainWindow.isDestroyed() && !isWindowDisplayed) {
+    showMainWindow('gpu-process-gone-single');
+  }
+});
 
 let mainWindow = null;
 let forceShowTimeout = null;
@@ -72,6 +139,12 @@ let trayManager = null;
 let isMiniPlayer = false;
 let normalBounds = null;
 let wasMaximizedBeforeMini = false;
+
+function isTrayReady() {
+  if (!trayManager) return false;
+  if (typeof trayManager.isReady === 'function') return trayManager.isReady();
+  return Boolean(trayManager.tray && !trayManager.tray.isDestroyed());
+}
 
 /**
  * Display the main application window safely and bring it to the foreground.
@@ -93,9 +166,9 @@ function showMainWindow(reason) {
     process.argv.includes('--autostart')
   );
 
-  // Only stay hidden in tray if explicitly autostarted AND tray exists
+  // Only stay hidden in tray if explicitly autostarted AND tray is created and ready
   if (startMinimized && isExplicitAutostart && reason !== 'fallback-timeout' && reason !== 'user-forced' && reason !== 'second-instance') {
-    if (trayManager && trayManager.tray && !trayManager.tray.isDestroyed()) {
+    if (isTrayReady()) {
       console.log(`[Window] startMinimized is enabled and launched via autostart; staying in tray (trigger: ${reason})`);
       return;
     }
@@ -144,9 +217,71 @@ app.on('second-instance', (event, commandLine, workingDirectory) => {
   }
 });
 
-// Hardware acceleration option
-if (!config.get('hardwareAcceleration')) {
-  app.disableHardwareAcceleration();
+function resolveSafeWindowBounds(savedBounds = {}) {
+  const DEFAULT_WIDTH = 1260;
+  const DEFAULT_HEIGHT = 780;
+  const MIN_WIDTH = 320;
+  const MIN_HEIGHT = 240;
+
+  let winWidth = Number.isFinite(savedBounds.width) && savedBounds.width >= MIN_WIDTH
+    ? Math.round(savedBounds.width)
+    : DEFAULT_WIDTH;
+  let winHeight = Number.isFinite(savedBounds.height) && savedBounds.height >= MIN_HEIGHT
+    ? Math.round(savedBounds.height)
+    : DEFAULT_HEIGHT;
+  let x = Number.isFinite(savedBounds.x) ? Math.round(savedBounds.x) : undefined;
+  let y = Number.isFinite(savedBounds.y) ? Math.round(savedBounds.y) : undefined;
+
+  try {
+    const displays = screen.getAllDisplays() || [];
+    const primaryDisplay = screen.getPrimaryDisplay() || displays[0] || null;
+    const primaryWorkArea = primaryDisplay ? (primaryDisplay.workArea || primaryDisplay.bounds) : null;
+
+    if (typeof x === 'number' && typeof y === 'number' && displays.length > 0) {
+      let bestDisplay = null;
+      let bestArea = 0;
+      for (const d of displays) {
+        const wa = d && (d.workArea || d.bounds);
+        if (!wa || wa.width <= 0 || wa.height <= 0) continue;
+        const overlapW = Math.min(x + winWidth, wa.x + wa.width) - Math.max(x, wa.x);
+        const overlapH = Math.min(y + winHeight, wa.y + wa.height) - Math.max(y, wa.y);
+        const titlebarVisible = y >= wa.y - 8 && y <= (wa.y + wa.height - 48);
+        if (overlapW >= 120 && overlapH >= 80 && titlebarVisible) {
+          const area = overlapW * overlapH;
+          if (area > bestArea) {
+            bestArea = area;
+            bestDisplay = d;
+          }
+        }
+      }
+
+      if (bestDisplay) {
+        const wa = bestDisplay.workArea || bestDisplay.bounds;
+        winWidth = Math.max(MIN_WIDTH, Math.min(winWidth, wa.width));
+        winHeight = Math.max(MIN_HEIGHT, Math.min(winHeight, wa.height));
+        x = Math.max(wa.x, Math.min(x, wa.x + wa.width - winWidth));
+        y = Math.max(wa.y, Math.min(y, wa.y + wa.height - winHeight));
+      } else {
+        x = undefined;
+        y = undefined;
+      }
+    }
+
+    if (primaryWorkArea && primaryWorkArea.width > 0 && primaryWorkArea.height > 0) {
+      winWidth = Math.max(MIN_WIDTH, Math.min(winWidth, primaryWorkArea.width));
+      winHeight = Math.max(MIN_HEIGHT, Math.min(winHeight, primaryWorkArea.height));
+      if (x === undefined || y === undefined) {
+        x = Math.round(primaryWorkArea.x + Math.max(0, (primaryWorkArea.width - winWidth) / 2));
+        y = Math.round(primaryWorkArea.y + Math.max(0, (primaryWorkArea.height - winHeight) / 2));
+      }
+    }
+  } catch (screenErr) {
+    console.warn('[Window] Could not check screen bounds:', screenErr.message);
+    x = undefined;
+    y = undefined;
+  }
+
+  return { x, y, width: winWidth, height: winHeight };
 }
 
 function createWindow() {
@@ -155,39 +290,7 @@ function createWindow() {
     const isWebMode = process.argv.includes('--web');
     const isPreview = !isWebMode;
 
-    let x = savedBounds.x;
-    let y = savedBounds.y;
-    let winWidth = savedBounds.width || 1260;
-    let winHeight = savedBounds.height || 780;
-
-    try {
-      const primaryDisplay = screen.getPrimaryDisplay();
-      const workArea = primaryDisplay ? primaryDisplay.workArea : null;
-      if (workArea && workArea.width > 0 && workArea.height > 0) {
-        winWidth = Math.min(winWidth, workArea.width);
-        winHeight = Math.min(winHeight, workArea.height);
-        if (typeof x === 'number' && typeof y === 'number') {
-          const displays = screen.getAllDisplays();
-          const isVisibleOnAnyDisplay = displays.some(d => {
-            const { x: dx, y: dy, width: dw, height: dh } = d.workArea || d.bounds;
-            return x >= dx && x < (dx + dw) && y >= dy && y < (dy + dh);
-          });
-          if (!isVisibleOnAnyDisplay) {
-            x = undefined;
-            y = undefined;
-          } else {
-            if (y + winHeight > workArea.y + workArea.height) {
-              y = Math.max(workArea.y, workArea.y + workArea.height - winHeight);
-            }
-            if (x + winWidth > workArea.x + workArea.width) {
-              x = Math.max(workArea.x, workArea.x + workArea.width - winWidth);
-            }
-          }
-        }
-      }
-    } catch (screenErr) {
-      console.warn('[Window] Could not check screen bounds:', screenErr.message);
-    }
+    const { x, y, width: winWidth, height: winHeight } = resolveSafeWindowBounds(savedBounds);
 
     const iconPath = process.platform === 'win32'
       ? path.join(__dirname, '../../assets/icon.ico')
@@ -247,9 +350,13 @@ function createWindow() {
 
     try {
       trayManager = new TrayManager(mainWindow, iconPath);
-      trayManager.init();
+      const trayOk = trayManager.init();
+      if (!trayOk) {
+        console.warn('[Tray] Tray icon unavailable; window close will quit normally instead of hiding.');
+      }
     } catch (err) {
       console.warn('[Tray] Failed to init TrayManager:', err.message);
+      trayManager = null;
     }
 
     try {
@@ -309,6 +416,25 @@ function createWindow() {
       showMainWindow('preview-load-error');
     });
 
+    // Handle renderer crashes gracefully with automatic GPU safe mode fallback
+    mainWindow.webContents.on('render-process-gone', (event, details) => {
+      if (!details || details.reason === 'clean-exit') return;
+      console.warn(`[Renderer] render-process-gone (reason=${details.reason}, exitCode=${details.exitCode})`);
+      const repeated = recordCrashAndCheckThreshold(rendererCrashTimestamps, GPU_CRASH_WINDOW_MS, GPU_CRASH_THRESHOLD);
+      if (repeated && !gpuSafeModeEnabled) {
+        triggerGpuSafeModeRecovery(`Renderer:${details.reason}`);
+        return;
+      }
+      if (rendererCrashTimestamps.length <= 3 && mainWindow && !mainWindow.isDestroyed()) {
+        setTimeout(() => {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.loadFile(path.join(__dirname, '../renderer/preview.html')).catch(() => {});
+            showMainWindow('render-process-gone-recovery');
+          }
+        }, 300);
+      }
+    });
+
     // Handle network failure gracefully with fallback option
     mainWindow.webContents.on('did-fail-load', (e, errorCode, errorDescription, validatedURL) => {
       if (errorCode !== -3 && (!validatedURL || (!validatedURL.includes('preview.html') && !validatedURL.includes('offline-fallback.html')))) { // -3 is ABORTED
@@ -333,8 +459,8 @@ function createWindow() {
     });
 
     mainWindow.on('close', (e) => {
-      const hasTray = trayManager && trayManager.tray && !trayManager.tray.isDestroyed();
-      if (config.get('closeToTray') && !app.isQuitting && hasTray) {
+      const hasTray = isTrayReady();
+      if (config.get('closeToTray') === true && !app.isQuitting && hasTray) {
         e.preventDefault();
         mainWindow.hide();
         return false;
@@ -342,8 +468,18 @@ function createWindow() {
 
       if (!isMiniPlayer && mainWindow && !mainWindow.isMinimized() && !mainWindow.isMaximized()) {
         const bounds = mainWindow.getBounds();
-        bounds.isMaximized = false;
-        config.set('windowBounds', bounds);
+        if (
+          bounds &&
+          Number.isFinite(bounds.x) &&
+          Number.isFinite(bounds.y) &&
+          bounds.x > -10000 &&
+          bounds.y > -10000 &&
+          bounds.width >= 320 &&
+          bounds.height >= 240
+        ) {
+          bounds.isMaximized = false;
+          config.set('windowBounds', bounds);
+        }
       } else if (mainWindow && mainWindow.isMaximized()) {
         config.set('windowBounds', Object.assign({}, config.get('windowBounds') || {}, { isMaximized: true }));
       }
@@ -558,9 +694,6 @@ ipcMain.handle('set-config', (event, keyOrPayload, val) => {
     if ('discordRpc' in payload && !('discordRPC' in payload)) {
       payload.discordRPC = payload.discordRpc;
     }
-    if ('stopOnClose' in payload && !('closeToTray' in payload)) {
-      payload.closeToTray = !payload.stopOnClose;
-    }
     config.set(payload);
     if ('discordRPC' in payload || 'discordUseDetails' in payload || 'discordShowAudioQuality' in payload || 'discordActivityName' in payload || 'discordStatus' in payload) {
       discord.updateSettings(payload);
@@ -576,9 +709,6 @@ ipcMain.handle('set-config', (event, keyOrPayload, val) => {
           status: bs.discordStatus,
           audioQualityLabel: bs.wifiQuality
         });
-      }
-      if (typeof bs.stopOnClose === 'boolean') {
-        config.set('closeToTray', !bs.stopOnClose);
       }
     }
     return true;
@@ -745,7 +875,7 @@ ipcMain.handle('probe-addon-source', async (event, url) => {
     const timer = setTimeout(() => controller.abort(), 5000);
     const res = await fetch(target, {
       method: 'GET',
-      headers: { 'Accept': 'application/json, text/plain, */*', 'User-Agent': 'Deja-Sources/1.9.0' },
+      headers: { 'Accept': 'application/json, text/plain, */*', 'User-Agent': 'Deja-Sources/1.9.1' },
       signal: controller.signal
     });
     clearTimeout(timer);
@@ -2267,10 +2397,10 @@ let updateDownloadAbortController = null;
 
 async function checkGitHubReleaseUpdate() {
   try {
-    const currentVersion = app.getVersion() || '1.9.0';
+    const currentVersion = app.getVersion() || '1.9.1';
     const reqHeaders = {
       'Accept': 'application/vnd.github+json',
-      'User-Agent': 'Deja-Desktop-Updater/1.9.0',
+      'User-Agent': 'Deja-Desktop-Updater/1.9.1',
       'Cache-Control': 'no-cache'
     };
     let candidateReleases = [];
@@ -2328,7 +2458,7 @@ async function checkGitHubReleaseUpdate() {
       notes: matchedRelease.body || ''
     };
   } catch (err) {
-    return { updateAvailable: false, currentVersion: app.getVersion() || '1.9.0', error: err.message };
+    return { updateAvailable: false, currentVersion: app.getVersion() || '1.9.1', error: err.message };
   }
 }
 
@@ -2355,7 +2485,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
       const { spawn } = require('child_process');
       spawn(cachedUpdateInstallerPath, [], { detached: true, stdio: 'ignore' }).unref();
       setTimeout(() => {
-        isQuitting = true;
+        app.isQuitting = true;
         app.quit();
       }, 600);
       return { ok: true, installerPath: cachedUpdateInstallerPath, launched: true };
@@ -2364,7 +2494,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
     const candidateUrls = [
       downloadUrl,
       'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.exe',
-      'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.9.0.exe',
+      'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.9.1.exe',
       'https://github.com/Dathevinci/Deja/releases/latest/download/Deja.Setup.1.2.3.exe'
     ].filter(Boolean);
 
@@ -2376,7 +2506,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
     for (const u of candidateUrls) {
       try {
         const attempt = await fetch(u, {
-          headers: { 'User-Agent': 'Deja-Desktop-Updater/1.9.0' },
+          headers: { 'User-Agent': 'Deja-Desktop-Updater/1.9.1' },
           signal: updateDownloadAbortController.signal
         });
         if (attempt && attempt.ok) {
@@ -2445,7 +2575,7 @@ ipcMain.handle('install-update', async (event, downloadUrl) => {
     const { spawn } = require('child_process');
     spawn(installerPath, [], { detached: true, stdio: 'ignore' }).unref();
     setTimeout(() => {
-      isQuitting = true;
+      app.isQuitting = true;
       app.quit();
     }, 900);
 
@@ -2779,7 +2909,7 @@ app.on('will-quit', () => {
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin' && !config.get('closeToTray')) {
+  if (process.platform !== 'darwin' && !(config.get('closeToTray') === true && isTrayReady())) {
     app.quit();
   }
 });

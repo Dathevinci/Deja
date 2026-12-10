@@ -5,6 +5,13 @@ import android.content.SharedPreferences
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import com.music.bitchord.data.DebugLog as Log
+import java.util.concurrent.Callable
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * Encrypted preferences that repair themselves when their keyset stops
@@ -29,16 +36,56 @@ internal object EncryptedPrefs {
     /** Tink's own entry inside the prefs file; its presence is what makes a failed open a stale keyset. */
     private const val KEYSET_ENTRY = "__androidx_security_crypto_encrypted_prefs_key_keyset__"
 
-    /** One store per file per process; every failed open was a Keystore round trip. */
-    private val opened = HashMap<String, SharedPreferences>()
+    /**
+     * Upper bound on AndroidKeyStore / TEE initialization. Healthy devices finish
+     * in <50ms so existing encrypted credentials load seamlessly; buggy OEM ROMs
+     * can otherwise stall Keystore binder IPC indefinitely on cold start.
+     */
+    private const val KEYSTORE_TIMEOUT_MS = 2_500L
 
-    @Synchronized
-    fun open(context: Context, name: String, plainName: String): SharedPreferences =
-        opened.getOrPut(name) { resolve(context.applicationContext, name, plainName) }
+    /** One store per file per process; lock-free reads once opened. */
+    private val opened = ConcurrentHashMap<String, SharedPreferences>()
+
+    /** Serializes first-time Keystore opens so two stores never race on MasterKey creation. */
+    private val openLock = Any()
+
+    /**
+     * Once Keystore times out in this process, fall back immediately for later
+     * stores instead of burning another timeout window on the same wedged TEE.
+     */
+    @Volatile
+    private var keystoreTimedOut = false
+
+    /**
+     * Daemon pool so an uninterruptible OEM Keystore binder hang cannot starve
+     * other executors or prevent process shutdown.
+     */
+    private val keystoreExecutor: ExecutorService = Executors.newCachedThreadPool { runnable ->
+        Thread(runnable, "deja-keystore-init").apply { isDaemon = true }
+    }
+
+    fun open(context: Context, name: String, plainName: String): SharedPreferences {
+        opened[name]?.let { return it }
+        synchronized(openLock) {
+            opened[name]?.let { return it }
+            val appContext = context.applicationContext ?: context
+            val resolved = resolve(appContext, name, plainName)
+            opened[name] = resolved
+            return resolved
+        }
+    }
 
     private fun resolve(context: Context, name: String, plainName: String): SharedPreferences {
+        if (keystoreTimedOut) {
+            Log.w(TAG, "Skipping EncryptedSharedPreferences for $name after earlier Keystore timeout, using plain prefs")
+            return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
+        }
         val encrypted = try {
-            create(context, name)
+            createWithTimeout(context, name)
+        } catch (e: TimeoutException) {
+            keystoreTimedOut = true
+            Log.w(TAG, "EncryptedSharedPreferences timed out for $name after ${KEYSTORE_TIMEOUT_MS}ms (${e.message ?: "timeout"}), falling back to plain prefs")
+            return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
         } catch (e: Throwable) {
             val staleKeyset = isUnverifiable(e) &&
                 context.getSharedPreferences(name, Context.MODE_PRIVATE).contains(KEYSET_ENTRY)
@@ -49,7 +96,11 @@ internal object EncryptedPrefs {
             Log.w(TAG, "$name's keyset no longer matches this device's Keystore (${describe(e)}); recreating it")
             context.deleteSharedPreferences(name)
             try {
-                create(context, name)
+                createWithTimeout(context, name)
+            } catch (retryTimeout: TimeoutException) {
+                keystoreTimedOut = true
+                Log.w(TAG, "$name recreate timed out after ${KEYSTORE_TIMEOUT_MS}ms (${retryTimeout.message ?: "timeout"}), falling back to plain prefs")
+                return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
             } catch (retry: Throwable) {
                 Log.w(TAG, "$name could not be recreated, falling back: ${describe(retry)}")
                 return context.getSharedPreferences(plainName, Context.MODE_PRIVATE)
@@ -57,6 +108,22 @@ internal object EncryptedPrefs {
         }
         moveIn(context, plainName, encrypted, name)
         return encrypted
+    }
+
+    private fun createWithTimeout(context: Context, name: String): SharedPreferences {
+        val future = keystoreExecutor.submit(Callable { create(context, name) })
+        return try {
+            future.get(KEYSTORE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: TimeoutException) {
+            future.cancel(true)
+            throw e
+        } catch (e: ExecutionException) {
+            throw e.cause ?: e
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            future.cancel(true)
+            throw e
+        }
     }
 
     private fun create(context: Context, name: String): SharedPreferences =

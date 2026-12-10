@@ -88,24 +88,39 @@ jobs:
       env:
         GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       run: |
-        cat << 'EOF' > release-notes-v1.8.0.md
-        - **That's peak · 2026 (Dual-Platform: Android & Windows PC)**: Rebuilt with the darkroom thermal false-colour visual language (`#1C1C1C` ground, chapter-rotated Lilac / Coral / Lime thermal LUT `FieldArt`, 12 fps monochrome grain, wide display typography, and sharp `0px`-radius artwork) across **8 interactive story slides** on both mobile and desktop!
-        - **Synced Cross-Platform Experience**: Android and Windows PC share the exact same UTF-8 SHA-256 account seed, deterministic theme rotation, hybrid YouTube Music merge formula, persona rules, and bidirectional idempotent **Backup JSON** listening stats sync (`Settings → Export / Import Backup`).
-        - **Listening Hours Fix (No More 1–2 Min Totals)**:
-          - Extracts official YouTube Music Recap headline listening minutes/hours from `FEmusic_recap` and fetches up to 3 prioritized recap playlists.
-          - Deeply paginates `FEmusic_history` (up to 12 pages / 1,200 repeat-preserving plays) and `VLLM` Liked Music (up to 5 pages / 500 tracks, no longer suppressed by small post-update local plays!).
-          - Warms session scope before timeouts, retries 401/403 auth once, falls back to all-time local stats when current-year local plays are tiny, and never permanently caches empty remote fetches.
-        - **Collectible Artist Trading Cards & 1080×1920 Poster**: Flip iridescent `#1–#5` top artist cards in 3D, step through flush top-5 tracks with live audio previews and morphing `NowPlaying` pill, browse the neon double-stroke Persona Portal collage, launch **Play 2026 Mix**, and share/download a crisp `1080×1920` PNG poster (`deja-peak-2026.png` / `deja-thats-peak-2026.png`).
-        - **Legacy Android Upgrade Helper**:
-          1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
-          2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.8.0 & Remove Old Copy**](deja://finish) *(if migrating from an older `bitchord` copy)*
+        cat << 'EOF' > release-notes-v1.9.1.md
+        ### What's New in Deja v1.9.1 (Windows & Android)
+
+        This dual-platform reliability update resolves cold-start freezes, blank-window hangs, and first-launch crashes reported on both Windows PC and Android devices.
+
+        #### Windows PC Fixes
+        - **Non-Blocking Font Loading**: Removed render-blocking Google Fonts stylesheet requests from startup HTML so Deja paints immediately even on slow, filtered, or offline networks.
+        - **Safe GPU Flags & Automatic Crash Recovery**: Removed unconditional Chromium GPU override switches (`--enable-gpu-rasterization` / `--enable-zero-copy`), added automatic GPU/renderer crash recovery (`gpuSafeMode`), and guarded saved window coordinates against off-screen display bounds.
+        - **Windows 10/11 Compatibility Guard**: Installer now verifies Windows 10 or Windows 11 (64-bit) cleanly before installation.
+        - **Tray & Preload Hardening**: Prevented silent `closeToTray` traps when the tray icon is unavailable, and scoped web-mode preload theme/observer injection strictly away from local `file://` desktop views.
+
+        #### Android Fixes
+        - **Eliminated Cold-Start SQLite Race**: Audio and Canvas caches now share a single ExoPlayer `StandaloneDatabaseProvider`, removing database lock contention on fresh installs.
+        - **Non-Blocking Startup & Keystore Fallback**: Removed main-thread blocking startup waits and added a bounded timeout fallback around Android Keystore / `EncryptedSharedPreferences` initialization on OEM ROMs.
+        - **Aligned Compose, Material 3 & Haze Versions**: Synchronized Jetpack Compose, Material 3, and Haze library versions to eliminate runtime binary skew.
+        - **Safer First-Launch `That's peak` Modal & RenderThread Fix**: Stopped auto-opening the `That's peak` modal on brand-new installs with zero listening history, and removed unsafe manual `Bitmap.recycle()` calls on Compose bitmaps.
+
+        #### Downloads
+        - **Windows Installer (x64, Recommended):** `Deja.Setup.1.9.1.exe` (or `Deja.Setup.exe`)
+        - **Windows Portable (x64):** `Deja.1.9.1.exe` (or `Deja.Portable.exe`)
+        - **Android Universal APK (8.0+):** `Deja.apk`
+        - **Android ARM64 APK (8.0+):** `Deja-arm64-v8a.apk`
+
+        #### Legacy Android Upgrade Helper
+        1. **Step 1:** Tap **Install Now** below (and press **Install** / **Update**).
+        2. **Step 2 (After Installing):** 👉 [**Tap Here to Open Deja 1.9.1 & Remove Old Copy**](deja://finish) *(if migrating from an older legacy copy)*
         EOF
 
-        RELEASE_TAG="v1.8.0"
-        RELEASE_TITLE="Deja v1.8.0 — That's peak (Android & Windows)"
+        RELEASE_TAG="v1.9.1"
+        RELEASE_TITLE="Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)"
 
-        # Remove any orphaned draft releases for v1.8.0 left by an interrupted upload.
-        DRAFT_IDS=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and (.tag_name == "v1.8.0" or .name == "Deja v1.8.0 — That'\''s peak (Android & Windows)")) | .id' 2>/dev/null || true)
+        # Remove any orphaned draft releases for v1.9.1 left by an interrupted upload.
+        DRAFT_IDS=$(gh api "repos/${{ github.repository }}/releases" --jq '.[] | select(.draft == true and (.tag_name == "v1.9.1" or .name == "Deja v1.9.1 — Startup Reliability & Freeze Fix (Windows & Android)")) | .id' 2>/dev/null || true)
         for DID in $DRAFT_IDS; do
           gh api -X DELETE "repos/${{ github.repository }}/releases/$DID" || true
         done
@@ -120,7 +135,7 @@ jobs:
           cat gh-step.log
         }
 
-        # Guard against hijacking --latest back to v1.8.0 when a newer Windows-only release (e.g. v1.9.0) is already latest.
+        # Guard against hijacking --latest back to an older release when a newer release is already latest.
         CURRENT_LATEST=$(gh release view --json tagName --jq .tagName 2>/dev/null || echo "")
         LATEST_FLAG="--latest"
         if [ -n "$CURRENT_LATEST" ] && [ "$CURRENT_LATEST" != "$RELEASE_TAG" ]; then
@@ -132,12 +147,12 @@ jobs:
 
         # Race-safe release create/edit.
         if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-          run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG
+          run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.9.1.md $LATEST_FLAG
         else
-          if ! gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG > gh-step.log 2>&1; then
+          if ! gh release create "$RELEASE_TAG" --title "$RELEASE_TITLE" --notes-file release-notes-v1.9.1.md $LATEST_FLAG > gh-step.log 2>&1; then
             sleep 3
             if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-              run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.8.0.md $LATEST_FLAG
+              run_gh gh release edit "$RELEASE_TAG" --draft=false --title "$RELEASE_TITLE" --notes-file release-notes-v1.9.1.md $LATEST_FLAG
             else
               while IFS= read -r line; do
                 echo "::error::$line"

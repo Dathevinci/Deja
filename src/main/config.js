@@ -23,6 +23,7 @@ const DEFAULT_CONFIG = {
   discordRPC: true,
   notifications: true,
   hardwareAcceleration: true,
+  gpuSafeMode: false,
   appleTrafficLights: true,
   startMinimized: false,
   lastUrl: 'https://music.youtube.com',
